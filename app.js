@@ -1,5 +1,6 @@
 /* Unidesk Campus Helpdesk - Enterprise Architecture & Production Optimization */
 const App = (() => {
+  if (!window.lucide) window.lucide = { createIcons() {} };
   const KEY = 'unidesk_tickets_v2';
   const TOKEN_KEY = 'unidesk_staff_token';
   const SALT = 'unidesk_2026_salt_';
@@ -119,14 +120,12 @@ const App = (() => {
   };
 
   /* ============ THEME MANAGEMENT (DARK / LIGHT MODE) ============ */
-  const THEME_STORAGE_KEY = 'unidesk_theme';
-  let currentTheme = 'dark';
+  const THEME_STORAGE_KEY = 'unidesk_theme_v2';
+  let currentTheme = 'light';
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === 'light' || saved === 'dark') {
       currentTheme = saved;
-    } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-      currentTheme = 'light';
     }
   } catch (e) {}
 
@@ -495,11 +494,10 @@ const App = (() => {
       if (changed) save();
     }
 
-    // Cloud Database Sync: query Supabase tickets if project is connected
+    // Cloud Database Sync: non-blocking background query so initial UI renders instantly
     const sb = getSupabase();
     if (sb) {
-      try {
-        const { data, error } = await sb.from('tickets').select('*').order('created_at', { ascending: false });
+      sb.from('tickets').select('*').order('created_at', { ascending: false }).then(({ data, error }) => {
         if (!error && Array.isArray(data) && data.length > 0) {
           tickets = data.map(row => ({
             id: row.id,
@@ -521,10 +519,12 @@ const App = (() => {
             image: row.image || undefined
           }));
           save();
+          const path = (location.hash.slice(1) || '/').split('?')[0];
+          if (path === '/requests') renderRequestList();
         }
-      } catch (err) {
+      }).catch(err => {
         console.debug('Supabase initial fetch skipped:', err);
-      }
+      });
     }
   }
 
@@ -680,22 +680,18 @@ const App = (() => {
       const shortName = esc(user.name ? user.name.split(' ')[0] : 'User');
       const isStaffRole = user.role === 'staff';
       slot.innerHTML = `
-        <a href="#/login" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 hover:border-[#a3ff12]/40 transition-colors" title="View Account (${esc(user.email)})">
+        <a href="#/login" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border border-black/15 bg-white/80 text-[#0a0a0a] hover:bg-[#c5f135] transition-colors" title="View Account (${esc(user.email)})">
           ${user.avatar ? `
-            <img src="${esc(user.avatar)}" alt="${esc(user.name)}" class="w-5 h-5 rounded-full object-cover border border-[#a3ff12]/50 flex-shrink-0" referrerpolicy="no-referrer">
+            <img src="${esc(user.avatar)}" alt="${esc(user.name)}" class="w-4 h-4 rounded-full object-cover flex-shrink-0" referrerpolicy="no-referrer">
           ` : `
-            <span class="w-2 h-2 rounded-full ${isStaffRole ? 'bg-amber-400' : 'bg-[#a3ff12]'} animate-pulse"></span>
+            <span class="w-2 h-2 rounded-full ${isStaffRole ? 'bg-[#fa875a]' : 'bg-[#0a0a0a]'}"></span>
           `}
-          <span class="truncate max-w-[90px] font-medium">${shortName}</span>
-          <span class="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded ${isStaffRole ? 'bg-amber-400/20 text-amber-300' : 'bg-[#a3ff12]/15 text-[#a3ff12]'}">${isStaffRole ? 'Staff' : 'Student'}</span>
+          <span class="truncate max-w-[84px]">${shortName}</span>
         </a>
       `;
     } else {
       slot.innerHTML = `
-        <a href="#/login" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-[#a3ff12] hover:border-[#a3ff12]/30 transition-colors">
-          <i data-lucide="user" class="w-3.5 h-3.5"></i>
-          <span>Sign In</span>
-        </a>
+        <a href="#/login" class="nav-link !px-2.5 text-xs font-medium whitespace-nowrap shrink-0">Sign in</a>
       `;
     }
     lucide.createIcons();
@@ -777,24 +773,38 @@ const App = (() => {
   const counts = () => ({ total: tickets.length, open: tickets.filter(t => t.status === 'Open').length, prog: tickets.filter(t => t.status === 'In Progress').length, done: tickets.filter(t => t.status === 'Resolved').length });
   const $ = id => document.getElementById(id);
 
+  const CAT_PASTEL = {
+    'IT & Wi-Fi': '#bce6fb',
+    'Facilities': '#a4bba3',
+    'Hostel & Mess': '#c5f135',
+    'Classroom AV': '#fa875a',
+    'Safety': '#f0be78',
+    'Other': '#dff458'
+  };
+
+  const loopArrowSvg = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11.5L11.5 4.5"/><path d="M5.5 4.5H11.5V10.5"/></svg>`;
+  const loopCta = (label, href = '#/report', lg = false) => `<a href="${href}" class="ud-loop-btn ${lg ? 'ud-loop-btn-lg' : ''}"><span class="ud-loop-oval" aria-hidden="true">${loopArrowSvg}</span><span class="ud-loop-pill">${label}</span></a>`;
+  const loopSubmit = (label, idAttr = '') => `<button type="submit" ${idAttr ? `id="${idAttr}"` : ''} class="ud-loop-btn ud-loop-btn-lg"><span class="ud-loop-oval" aria-hidden="true">${loopArrowSvg}</span><span class="ud-loop-pill">${label}</span></button>`;
+
   function statusChip(s) {
     const map = {
-      'Open': 'bg-amber-400/15 text-amber-300 border border-amber-400/25',
-      'In Progress': 'bg-[#a3ff12]/15 text-[#a3ff12] border border-[#a3ff12]/30',
-      'Resolved': 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/25'
+      'Open': 'bg-[#f0be78]/45 text-[#4a2c04]',
+      'In Progress': 'bg-[#c5f135] text-[#0a0a0a]',
+      'Resolved': 'bg-[#a4bba3]/45 text-[#17351a]'
     };
-    const ic = { 'Open': 'circle-dot', 'In Progress': 'loader', 'Resolved': 'check-circle-2' };
-    return `<span class="chip ${map[s]}"><i data-lucide="${ic[s]}" class="w-3.5 h-3.5"></i>${s}</span>`;
+    return `<span class="chip ${map[s] || 'bg-black/5 text-[#0a0a0a]'}"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>${s}</span>`;
   }
+
   function prioChip(p) {
     const map = {
-      Low: 'bg-white/10 text-gray-300 border border-white/10',
-      Medium: 'bg-[#a3ff12]/15 text-[#a3ff12] border border-[#a3ff12]/25',
-      High: 'bg-orange-400/15 text-orange-300 border border-orange-400/25',
-      Urgent: 'bg-red-500/20 text-red-300 border border-red-500/30'
+      Low: 'bg-[#efefed] text-[#4a4a48]',
+      Medium: 'bg-[#bce6fb]/65 text-[#0c3547]',
+      High: 'bg-[#f0be78]/55 text-[#542e04]',
+      Urgent: 'bg-[#fa875a] text-[#0a0a0a]'
     };
-    return `<span class="chip ${map[p]}">${p}</span>`;
+    return `<span class="chip ${map[p] || 'bg-[#efefed] text-[#0a0a0a]'}">${p}</span>`;
   }
+
   function toast(msg) {
     const msgEl = $('toast-msg');
     if (msgEl) msgEl.textContent = msg;
@@ -805,13 +815,12 @@ const App = (() => {
       toast._t = setTimeout(() => t.classList.add('opacity-0', '-translate-y-2'), 2400);
     }
   }
-  const heading = (title, sub, extra = '', eyebrow = 'UNIDESK') => `<div class="flex flex-wrap items-end justify-between gap-6 mb-12 sm:mb-14">
+
+  const heading = (title, sub, extra = '', eyebrow = 'campus workflow') => `<div class="flex flex-wrap items-end justify-between gap-6 mb-10 pb-7 border-b border-[var(--ud-line)]">
     <div>
-      <div class="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#a3ff12] mb-3 font-semibold">
-        <span class="w-2 h-2 rounded-full bg-[#a3ff12] shadow-[0_0_10px_#a3ff12]"></span>// ${eyebrow}
-      </div>
-      <h1 class="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white font-['Outfit']">${title}<span class="text-[#a3ff12]">.</span></h1>
-      <p class="text-gray-400 mt-3 text-base sm:text-lg max-w-2xl font-normal leading-relaxed">${sub}</p>
+      <p class="ud-handwritten text-2xl text-[var(--ud-muted)] mb-1">${eyebrow}</p>
+      <h1 class="text-3xl sm:text-5xl font-semibold tracking-[-0.04em] leading-[1.04]">${title}</h1>
+      <p class="text-[var(--ud-muted)] mt-2.5 text-base sm:text-lg max-w-2xl leading-relaxed">${sub}</p>
     </div>
     ${extra}
   </div>`;
@@ -830,451 +839,609 @@ const App = (() => {
     const active = h => (h === '#/' ? path === '/' : ('#' + path).startsWith(h));
     const navEl = $('nav');
     const tabEl = $('tabbar');
-    if (navEl) navEl.innerHTML = NAV.map(([h, l]) => `<a href="${h}" class="nav-link ${active(h) ? 'active' : ''}">${l}</a>`).join('');
-    if (tabEl) tabEl.innerHTML = NAV.map(([h, l, i]) => `<a href="${h}" class="tab-link ${active(h) ? 'active' : ''}"><i data-lucide="${i}" class="w-5 h-5"></i>${l}</a>`).join('');
+    if (navEl) navEl.innerHTML = NAV.slice(0, 6).map(([h, l]) => `<a href="${h}" class="nav-link ${active(h) ? 'active' : ''}">${l}</a>`).join('');
+    if (tabEl) tabEl.innerHTML = NAV.slice(0, 6).map(([h, l, i]) => `<a href="${h}" class="tab-link ${active(h) ? 'active' : ''}"><i data-lucide="${i}" class="w-4 h-4"></i>${l}</a>`).join('');
     renderAuthNav();
   }
 
-  /* ---------- pages ---------- */
+  /* ---------- PAGE 1: HOME (#/) ---------- */
   function pageHome() {
     const c = counts();
-    const recent = [...tickets].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 3);
-    const heroQuickActions = [
-      {
-        cat: 'IT & Wi-Fi',
-        meta: 'Eduroam & Labs',
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01" stroke-width="3"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>`
-      },
-      {
-        cat: 'Facilities',
-        meta: 'Repairs & Power',
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`
-      },
-      {
-        cat: 'Hostel & Mess',
-        meta: 'Rooms & Dining',
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>`
-      },
-      {
-        cat: 'Safety',
-        meta: '24/7 Security',
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`
-      }
-    ];
-    const stat = (label, val) => `<div class="zen-stat glass"><div class="zen-stat-v">${val}</div><div class="zen-stat-l">${label}</div></div>`;
-    const features = [
-      ['Report an issue', 'Submit a request in under a minute with category, location and priority.', 'square-pen', '#/report', 'Start a request'],
-      ['Track requests', 'Search, filter and follow every ticket from Open to Resolved.', 'list-checks', '#/requests', 'View all requests'],
-      ['Knowledge base', 'Quick answers to common IT, hostel and facilities questions.', 'book-open', '#/help', 'Browse help'],
-      ['Directory & emergency', 'Who to call, where to go and emergency numbers.', 'phone-call', '#/directory', 'Open directory'],
-      ['Staff portal', 'Update statuses, add resolution notes and view analytics.', 'shield-check', '#/staff', 'Staff login'],
+    const recent = [...tickets].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 4);
+    const painPoints = [
+      ['Eduroam Wi-Fi down again?', 'Where do I report LH-3 projector?'],
+      ['How long until power is back?', 'Did facilities read my email?'],
+      ['What changed since yesterday?', 'Following up at Admin Block. Again.'],
+      ['Is hostel AC fixed yet?', '"Someone will check tomorrow"'],
+      ['Who owns corridor lighting?', 'Chasing updates'],
+      ['Did anyone log my complaint?']
     ];
 
-    const statementWords = [
-      'UNIDESK', 'creates', 'a', 'clear', 'direction', 'for', 'campus', 'life,',
-      'strong', 'support', 'turnaround,', 'and', 'an', 'issue', 'resolution',
-      'strategy', 'that', 'unites', 'students,', 'staff,', 'and', 'facilities.'
+    const checkerCards = [
+      { cat: 'IT & Wi-Fi', sub: 'Eduroam, accounts & lab PCs', sla: '2h SLA', color: '#a4bba3', icon: 'wifi' },
+      { cat: 'Classroom AV', sub: 'Projectors, mics & smart boards', sla: '2h SLA', color: '#9ac3d6', icon: 'projector' },
+      { cat: 'Hostel & Mess', sub: 'Rooms, laundry & dining care', sla: '8h SLA', color: '#c5f135', icon: 'bed-double' },
+      { cat: 'Safety', sub: 'Hazards, lighting & 24/7 security', sla: '1h SLA', color: '#fa875a', icon: 'shield-alert' },
+      { cat: 'Facilities', sub: 'Plumbing, electrical & HVAC', sla: '4h SLA', color: '#bce6fb', icon: 'wrench' },
+      { cat: 'Other', sub: 'Lost & found and general admin', sla: '24h SLA', color: '#f0be78', icon: 'circle-help' }
     ];
 
-    const capBadge = (title, href) => `<a href="${href}" class="capability-badge capability-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg><span>${title}</span></a>`;
-    const capEmpty = w => `<div class="capability-badge capability-empty" style="width:${w}px"></div>`;
+    const renderCheckerCard = (item) => `
+      <a href="#/report?cat=${encodeURIComponent(item.cat)}" class="ud-checker-card group">
+        <div>
+          <span class="ud-pastel-badge mb-3.5" style="background:${item.color}">
+            <i data-lucide="${item.icon}" class="w-4 h-4"></i>
+          </span>
+          <div class="font-semibold text-[15px] tracking-tight">${esc(item.cat)}</div>
+          <div class="text-xs text-[var(--ud-muted)] mt-0.5">${esc(item.sub)}</div>
+        </div>
+        <div class="text-2xl sm:text-[28px] font-semibold tracking-[-0.04em] pt-4">${item.sla}</div>
+      </a>`;
 
-    const tracks = [
-      {
-        duration: 70, delay: -6, reverse: false,
-        items: [
-          capEmpty(110),
-          capBadge('Eduroam & High-Speed Wi-Fi', '#/report?cat=IT%20%26%20Wi-Fi'),
-          capBadge('Lab Workstation Diagnostics', '#/report?cat=IT%20%26%20Wi-Fi'),
-          capEmpty(260), capEmpty(138), capEmpty(275),
-          capBadge('AV Projector Calibration', '#/report?cat=Classroom%20AV'),
-          capEmpty(290)
-        ]
-      },
-      {
-        duration: 78, delay: -15, reverse: true,
-        items: [
-          capBadge('Electrical & Power Restoration', '#/report?cat=Facilities'),
-          capEmpty(330), capEmpty(205),
-          capBadge('Water & Plumbing Repairs', '#/report?cat=Facilities'),
-          capEmpty(220),
-          capBadge('Hostel Room & Laundry Care', '#/report?cat=Hostel%20%26%20Mess'),
-          capEmpty(235), capEmpty(112), capEmpty(250)
-        ]
-      },
-      {
-        duration: 84, delay: -24, reverse: false,
-        items: [
-          capEmpty(275), capEmpty(150),
-          capBadge('Safety & Emergency Dispatch', '#/report?cat=Safety'),
-          capBadge('Campus Night Safety & Lighting', '#/report?cat=Safety'),
-          capBadge('Rapid Ticket Escalation', '#/requests'),
-          capEmpty(180), capEmpty(318)
-        ]
-      },
-      {
-        duration: 92, delay: -33, reverse: true,
-        items: [
-          capBadge('Student Portal & ID Clearance', '#/help'),
-          capEmpty(235),
-          capBadge('Central Cafeteria & Mess Quality', '#/report?cat=Hostel%20%26%20Mess'),
-          capEmpty(250), capEmpty(128), capEmpty(265), capEmpty(140),
-          capBadge('Air Conditioning Dispatch', '#/report?cat=Facilities')
-        ]
-      },
-      {
-        duration: 75, delay: -42, reverse: false,
-        items: [
-          capEmpty(180),
-          capBadge('Lost & Found Register', '#/report?cat=Other'),
-          capBadge('Classroom Mics & Sound', '#/report?cat=Classroom%20AV'),
-          capEmpty(330), capEmpty(210), capEmpty(345), capEmpty(225)
-        ]
-      }
-    ];
-
-    const lanesHtml = tracks.map(tr => {
-      const grp = `<div class="capability-group">${tr.items.join('')}</div>`;
-      return `<div class="capability-track ${tr.reverse ? 'reverse' : ''}" style="--lane-duration:${tr.duration}s;--lane-delay:${tr.delay}s">${grp}${grp}</div>`;
+    const dotMatrix = Array.from({ length: 28 }, (_, i) => {
+      const shade = i % 5 === 0 ? 'bg-[#0a0a0a]' : i % 3 === 0 ? 'bg-[#0a0a0a]/45' : i % 2 === 0 ? 'bg-[#0a0a0a]/18' : 'border border-black/15';
+      return `<span class="w-3.5 h-3.5 rounded-full ${shade} inline-block"></span>`;
     }).join('');
 
-    return `
-    <section class="zen-hero">
-      <div class="zen-ribbon l"></div><div class="zen-ribbon r"></div>
-      <div class="zen-orb" style="width:340px;height:340px;left:32%;top:58%"></div>
+    const orbitalSatellites = [
+      { shape: 'diamond', color: '#f0be78', icon: 'wifi', label: 'IT & Wi-Fi', href: '#/report?cat=IT%20%26%20Wi-Fi', deg: -98 },
+      { shape: 'circle', color: '#c5f135', icon: 'message-circle', label: 'Staff Thread', href: '#/requests', deg: -54 },
+      { shape: 'tilt', color: '#a4bba3', icon: 'hourglass', label: '2h SLA Timer', href: '#/requests', deg: -10 },
+      { shape: 'square', color: '#bce6fb', icon: 'wrench', label: 'Facilities', href: '#/report?cat=Facilities', deg: 32 },
+      { shape: 'diamond', color: '#f0be78', icon: 'bed-double', label: 'Hostel & Mess', href: '#/report?cat=Hostel%20%26%20Mess', deg: 76 },
+      { shape: 'circle', color: '#dff458', icon: 'shield-check', label: 'Campus Safety', href: '#/report?cat=Safety', deg: 120 },
+      { shape: 'circle', color: '#9ac3d6', icon: 'projector', label: 'Classroom AV', href: '#/report?cat=Classroom%20AV', deg: 164 },
+      { shape: 'square', color: '#bce6fb', icon: 'camera', label: 'Photo Proof', href: '#/report', deg: 210 }
+    ];
 
-      <div class="zen-hero-content w-full flex flex-col items-center">
-        <div class="zen-hero-showcase zen-rise" style="--d:.05s">
-          <div class="zen-quick-dock" role="navigation" aria-label="Quick category report">
-            ${heroQuickActions.map(item => `
-              <a href="#/report?cat=${encodeURIComponent(item.cat)}" class="zen-quick-btn" aria-label="Report ${item.cat} issue">
-                <span class="zen-quick-orb" aria-hidden="true">${item.svg}</span>
-                <span class="zen-quick-text">
-                  <span class="zen-quick-title">${item.cat}</span>
-                  <span class="zen-quick-meta">${item.meta}</span>
-                </span>
-                <span class="zen-quick-arrow" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg>
-                </span>
-              </a>
-            `).join('')}
+    return `
+    <!-- UNIFIED SCROLL STAGE 1 -> 2: Hero 3D Mosaic + Traveling Campus Hub -> Blooming Orbital Ring -->
+    <div class="ud-hero-to-orbital relative">
+      <!-- Single Scroll-Traveling Coral Campus Hub (Detaches from Hero center & rides scroll down into Orbital Ring) -->
+      <a href="#/report" id="ud-travel-hub" class="ud-travel-hub" aria-label="Unidesk Campus Operations Hub — Click to report">
+        <svg class="ud-hub-emblem" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M48 27A17 17 0 1 0 43.5 44.5" stroke="#0a0a0a" stroke-width="5.2" stroke-linecap="round"/>
+          <path d="M41.5 24.5L49 28.5L51.5 20.5" stroke="#0a0a0a" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="32" cy="32" r="4.5" fill="#0a0a0a"/>
+        </svg>
+      </a>
+
+      <!-- 1. HERO: Split Grotesk Headline + Full-Bleed Architectural Crosshair 3D Mosaic -->
+      <section class="ud-hero-section">
+        <div class="ud-hero-top grid lg:grid-cols-12 gap-8 items-end">
+          <div class="lg:col-span-7">
+            <h1 class="ud-hero-h1">
+              One desk for<br>
+              <span id="ud-cycle-phrase" class="transition-opacity duration-200">your campus Wi-Fi</span>
+            </h1>
+          </div>
+          <div class="lg:col-span-5 lg:pb-2">
+            <p class="ud-hero-lead max-w-md lg:ml-auto">
+              The all-in-one helpdesk for campus life. Like a personal operations manager, it keeps your Wi-Fi, repairs, hostel and safety connected.
+            </p>
           </div>
         </div>
 
-        <h1 class="zen-title mt-9 zen-rise" style="--d:.15s"><span class="lime-t">Issues</span> solved fast<span class="lime-t">.</span></h1>
-        <p class="zen-sub mt-6 zen-rise" style="--d:.28s">One helpdesk for Wi-Fi, repairs, hostel and safety issues. Report, track and resolve campus problems with clarity, speed and impact.</p>
-
-        <div class="flex flex-wrap items-center justify-center gap-3 mt-9 zen-rise" style="--d:.4s">
-          <a href="#/report" class="zen-cta">Report an issue<span class="arrow"><i data-lucide="arrow-up-right" class="w-4 h-4"></i></span></a>
-          <a href="#/requests" class="zen-cta zen-cta-glass glass">Track requests<span class="arrow"><i data-lucide="arrow-up-right" class="w-4 h-4"></i></span></a>
+        <!-- Upper Architectural Hairline Spacer -->
+        <div class="ud-crosshair-band">
+          <div class="ud-crosshair-spacer"></div>
         </div>
 
-        <form id="track-form" data-submit="track-submit" class="zen-track glass mt-6 zen-rise" style="--d:.5s">
-          <input id="track-id" placeholder="Have a ticket ID? e.g. CC-101" aria-label="Ticket ID" autocomplete="off">
-          <button type="submit">Track</button>
-        </form>
-        <p id="track-err" role="alert" aria-live="polite" class="hidden text-red-300 text-sm mt-2">No ticket found with that ID.</p>
+        <!-- Flush 11x3 3D Bauhaus & Campus Symbol Mosaic with 4 Intersection Pins -->
+        <div class="ud-mosaic-band">
+          <div class="ud-mosaic-stage">
+            <span class="ud-pin tl"></span>
+            <span class="ud-pin tr"></span>
+            <span class="ud-pin bl"></span>
+            <span class="ud-pin br"></span>
 
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 w-full max-w-4xl mt-14 zen-rise" style="--d:.6s">
-          ${stat('Total requests', c.total)}${stat('Open', c.open)}${stat('In progress', c.prog)}${stat('Resolved', c.done)}
+            <a href="#/report?cat=IT%20%26%20Wi-Fi" class="ud-margin-label tl">IT &amp; WI-FI</a>
+            <a href="#/report?cat=Facilities" class="ud-margin-label tr">FACILITIES</a>
+            <a href="#/report?cat=Hostel%20%26%20Mess" class="ud-margin-label bl">HOSTEL &amp; MESS</a>
+            <a href="#/report?cat=Safety" class="ud-margin-label br">CAMPUS SAFETY</a>
+
+            <!-- Exact Center Anchor for the Traveling Coral Hub -->
+            <div id="ud-hero-hub-anchor" class="ud-hub-anchor" aria-hidden="true"></div>
+
+            <canvas id="ud-hero-3d" class="ud-hero-canvas" aria-label="Interactive 3D campus mosaic"></canvas>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Seamless Transition Veil & Optical Horizon Seam -->
-      <div class="zen-hero-seam" aria-hidden="true">
-        <div class="zen-hero-seam-glow"></div>
-        <div class="zen-hero-seam-line"></div>
+      <!-- 2. ROSE GRAPH-PAPER GRID: What is Unidesk + Scroll-Blooming Campus Satellites -->
+      <section class="ud-rose-grid ud-orbital-section py-24 sm:py-32 px-4 sm:px-8">
+        <div class="ud-rose-inner max-w-6xl mx-auto">
+          <div class="grid lg:grid-cols-12 gap-8 items-start">
+            <div class="lg:col-span-3">
+              <span class="ud-handwritten text-2xl sm:text-[26px]">What is Unidesk</span>
+            </div>
+            <div class="lg:col-span-9">
+              <h2 class="ud-rose-statement text-2xl sm:text-4xl lg:text-[44px] font-medium tracking-[-0.038em] leading-[1.12]">
+                Unidesk helps students and campus teams resolve every facility issue in one place. There&rsquo;s less chasing offices and more time for campus life.
+              </h2>
+            </div>
+          </div>
+
+          <div class="grid lg:grid-cols-12 gap-8 items-center mt-14 sm:mt-20">
+            <div class="lg:col-span-7 flex justify-center">
+              <div id="ud-orbital-stage" class="ud-orbital-stage" aria-label="Campus operations interactive orbital ring">
+                <!-- Landing Anchor where the Traveling Coral Hub docks and stops -->
+                <div id="ud-orbital-hub-anchor" class="ud-hub-anchor" aria-hidden="true"></div>
+
+                <!-- 8 Custom Campus Satellites that bloom radially & rotate with your scroll wheel -->
+                <div id="ud-orbital-ring" class="ud-orbital-ring">
+                  ${orbitalSatellites.map((s) => `
+                    <a href="${s.href}" class="ud-sat ud-sat-${s.shape}" data-deg="${s.deg}" style="--sat-bg:${s.color}" title="${s.label}" aria-label="${s.label}">
+                      <span class="ud-sat-inner">
+                        <i data-lucide="${s.icon}" class="w-5 h-5 stroke-[2.1]"></i>
+                        <span class="ud-sat-tip">${s.label}</span>
+                      </span>
+                    </a>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 ud-orbital-copy space-y-6">
+              <p class="text-lg sm:text-xl font-medium tracking-[-0.02em] leading-[1.42] max-w-sm">
+                Every request follows a familiar loop. Unidesk routes it automatically, so you don&rsquo;t have to wonder which department comes next.
+              </p>
+
+              <!-- Instant Ticket ID Quick Lookup -->
+              <form id="track-form" data-submit="track-submit" class="max-w-sm flex items-center gap-2 bg-white border border-black/15 rounded-full p-1.5 pl-4 shadow-sm">
+                <input id="track-id" class="bg-transparent border-none outline-none text-sm font-mono text-[#0a0a0a] w-full" placeholder="Have a ticket ID? e.g. CC-101" aria-label="Ticket ID" autocomplete="off">
+                <button type="submit" class="px-4 py-2 rounded-full bg-[#0a0a0a] text-white text-xs font-semibold hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors cursor-pointer">Track</button>
+              </form>
+              <p id="track-err" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-semibold">No ticket found with that ID.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 3. FULL-SCREEN DARK CHARCOAL SECTION: Pinned Scroll-Driven Pain-Points Conveyor -->
+    <section class="ud-charcoal-section" aria-label="Campus pain points">
+      <div class="ud-charcoal-stage">
+        <!-- Full-bleed edge-to-edge white 1px crosshair lines -->
+        <div class="ud-ch-line-h top" aria-hidden="true"></div>
+        <div class="ud-ch-line-h bottom" aria-hidden="true"></div>
+        <div class="ud-ch-line-v left" aria-hidden="true"></div>
+        <div class="ud-ch-line-v right" aria-hidden="true"></div>
+
+        <!-- Framed inner viewport with 4 white intersection pins -->
+        <div class="ud-ch-frame">
+          <span class="ud-white-pin tl"></span>
+          <span class="ud-white-pin tr"></span>
+          <span class="ud-white-pin bl"></span>
+          <span class="ud-white-pin br"></span>
+
+          <div class="ud-ch-headline-tl">
+            <h2 class="text-3xl sm:text-5xl lg:text-[52px] font-medium tracking-[-0.042em] leading-[1.03] text-white">
+              Too many<br>broken things<br>pulling you<br class="hidden sm:inline"> away
+            </h2>
+          </div>
+
+          <!-- Closed "( )" Center Mark (Visible in zoomed-out state, morphs into pill cloud on zoom-in) -->
+          <div class="ud-ch-closed-parens" aria-hidden="true">( )</div>
+
+          <!-- Zoom-In / Zoom-Out Full Pill Cloud (Brackets hug Row 1 left & Row 6 right) -->
+          <div class="ud-ch-pill-cloud" id="ud-pill-cloud">
+            ${painPoints.map((row, idx) => `
+              <div class="ud-pill-row flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+                ${idx === 0 ? `<span class="ud-cloud-paren" aria-hidden="true">(</span>` : ''}
+                ${row.map(txt => `<a href="#/report" class="ud-thought-pill no-underline">${esc(txt)}</a>`).join('')}
+                ${idx === painPoints.length - 1 ? `<span class="ud-cloud-paren" aria-hidden="true">)</span>` : ''}
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="ud-ch-headline-br">
+            <h2 class="text-3xl sm:text-5xl lg:text-[52px] font-medium tracking-[-0.042em] leading-[1.03] text-white text-right">
+              from the campus<br>life that actually<br>matters
+            </h2>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ZEN STACK: Capabilities wall & Venetian Shutter Transition -->
-    <div class="about-services-stack">
-      <div class="about-scroll-track">
-        <section id="about" class="about-panel">
-          <div class="about-statement-wrap">
-            <div class="about-eyebrow"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#a3ff12]"></i> // UNIDESK CAPABILITIES &amp; OPERATIONS</div>
-            <p class="about-statement" id="about-statement">
-              ${statementWords.map(w => `<span class="about-word ${w === 'UNIDESK' ? 'highlight' : ''}">${w}</span>`).join(' ')}
-            </p>
-          </div>
-          <div id="capabilities" class="capabilities-wrap" role="region" aria-label="Campus resolution capabilities">
-            <div class="capability-lanes">
-              ${lanesHtml}
-            </div>
-          </div>
-        </section>
+    <!-- 4. FULL-BLEED ACID LIME MOSAIC: "That's why Unidesk exists" + Framed Live App Window -->
+    <section class="ud-lime-mosaic pt-24 sm:pt-32 pb-0 px-3 sm:px-6">
+      <div class="max-w-5xl mx-auto text-center mb-16 sm:mb-20">
+        <h2 class="text-4xl sm:text-6xl lg:text-[68px] font-semibold tracking-[-0.045em] leading-none text-[#0a0a0a]">
+          That&rsquo;s why Unidesk exists
+        </h2>
       </div>
 
-      <!-- Services Section (Light) with Radiant Lime Laser Crest -->
-      <section id="services" class="zen-light relative z-20">
-        <div class="zen-blur-glow" aria-hidden="true"></div>
-        <div class="zen-blur-crest" aria-hidden="true"></div>
-        <div class="zen-blob" style="width:420px;height:420px;left:-140px;top:140px"></div>
-        <div class="zen-blob" style="width:380px;height:380px;right:-120px;top:1100px"></div>
-        <div class="zen-wrap" style="position:relative;z-index:1">
+      <div class="ud-app-frame-stage">
+        <!-- Peeking Pastel Color Tabs Behind App Frame -->
+        <div class="ud-peek-tab bg-[#bce6fb] w-64 h-36 -top-3 left-2 hidden sm:block" aria-hidden="true"></div>
+        <div class="ud-peek-tab bg-[#b7e82c] w-72 h-36 -top-3 left-1/2 -translate-x-1/2 hidden sm:block" aria-hidden="true"></div>
+        <div class="ud-peek-tab bg-[#fa875a] w-64 h-36 -top-3 right-2 hidden sm:block" aria-hidden="true"></div>
 
-          <section>
-            <h2 class="zen-h2">Browse by category.</h2>
-            <p class="zen-lead">Everything your campus needs for faster fixes, clear ownership, and zero guesswork.</p>
-            <div class="grid md:grid-cols-2 gap-5 mt-12">
-              ${CATEGORIES.map(k => `<a href="#/report?cat=${encodeURIComponent(k.name)}" class="zen-lime-card">
-                <div><h3>${k.name}</h3><p>${k.desc}</p></div>
-                <div class="flex items-center gap-4"><span class="zen-icon-box"><i data-lucide="${k.icon}"></i></span><span class="zen-arrow"><i data-lucide="arrow-up-right"></i></span></div>
-              </a>`).join('')}
+        <!-- Live Interactive Unidesk Workspace Preview Window -->
+        <div class="ud-app-window p-5 sm:p-8">
+          <!-- Window Top Bar & Floating Resolution Callout -->
+          <div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-black/10">
+            <div class="flex items-center gap-3">
+              <span class="font-bold text-sm tracking-tight">Unidesk Workspace</span>
+              <span class="text-xs text-[#575754]">Live Campus Overview</span>
             </div>
-          </section>
-
-          <section class="mt-28">
-            <h2 class="zen-h2">Everything in one place.</h2>
-            <p class="zen-lead">Report, follow up, find answers and reach the right office without leaving Unidesk.</p>
-            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-5 mt-12">
-              ${features.map(f => `<a href="${f[3]}" class="zen-glass-card glass-light">
-                <span class="zen-feat-icon"><i data-lucide="${f[2]}"></i></span>
-                <h3>${f[0]}</h3><p>${f[1]}</p>
-                <span class="zen-link">${f[4]}<i data-lucide="arrow-up-right" class="w-4 h-4"></i></span>
-              </a>`).join('')}
-              <a href="#/report" class="zen-glass-card zen-glass-lime">
-                <h3>Something broken right now?</h3><p>Tell us what is wrong and where. We will route it to the right team.</p>
-                <span class="zen-link">Report it now<i data-lucide="arrow-up-right" class="w-4 h-4"></i></span>
+            <div class="flex items-center gap-2">
+              <a href="#/report" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#c5f135] text-[#0a0a0a] text-xs font-semibold no-underline">
+                <span>&#9654; Quick Report</span>
+              </a>
+              <a href="#/requests" class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-white border border-black/15 text-[#0a0a0a] text-xs font-medium no-underline">
+                <span>All Tickets (${c.total})</span>
               </a>
             </div>
-          </section>
+          </div>
 
-          <section class="mt-28">
-            <div class="zen-dark-panel">
-              <div class="flex flex-wrap items-end justify-between gap-4 mb-8">
-                <h2 class="zen-h2 !text-white">Latest requests.</h2>
-                <a href="#/requests" class="zen-pill">See all<i data-lucide="arrow-up-right" class="w-4 h-4"></i></a>
+          <div class="text-center my-7">
+            <h3 class="text-2xl sm:text-3xl font-semibold tracking-[-0.035em]">Live on campus today</h3>
+          </div>
+
+          <!-- 3 Interior Bento Widgets -->
+          <div class="grid md:grid-cols-3 gap-4 mb-8">
+            <a href="#/report" class="bg-white rounded-2xl p-5 border border-black/5 flex flex-col justify-between min-h-[160px] no-underline text-[#0a0a0a] hover:border-black/25 transition">
+              <div class="flex items-center justify-between text-xs text-[#575754]">
+                <span>Instant dispatch</span>
+                <span>6 categories &rarr;</span>
               </div>
-              <div class="grid gap-3">${recent.map(ticketRow).join('')}</div>
+              <div class="mt-6">
+                <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dff458] text-sm font-semibold">
+                  <span>&#9654; Start request</span>
+                </span>
+              </div>
+            </a>
+
+            <a href="#/requests" class="bg-white rounded-2xl p-5 border border-black/5 flex flex-col justify-between min-h-[160px] no-underline text-[#0a0a0a] hover:border-black/25 transition">
+              <div class="text-xs text-[#575754]">Active SLA Queue</div>
+              <div class="flex items-start gap-4 my-2">
+                <div>
+                  <div class="text-3xl font-bold tracking-tight">${c.open}</div>
+                  <div class="text-[11px] text-[#575754]">Open now</div>
+                </div>
+                <div class="border-l-2 border-[#c5f135] pl-3 space-y-1.5 text-xs">
+                  <div class="font-medium">${c.prog} in progress by staff</div>
+                  <div class="text-[#575754]">${c.done} resolved on campus</div>
+                </div>
+              </div>
+            </a>
+
+            <a href="#/staff" class="bg-white rounded-2xl p-5 border border-black/5 flex items-end justify-between gap-3 min-h-[160px] no-underline text-[#0a0a0a] hover:border-black/25 transition">
+              <div>
+                <div class="text-xs text-[#575754] mb-6">Campus health</div>
+                <div class="text-3xl font-bold tracking-tight">${c.total}</div>
+                <div class="text-xs text-[#575754]">tracked tickets</div>
+              </div>
+              <div class="grid grid-cols-7 gap-1.5 pb-1" aria-hidden="true">
+                ${dotMatrix}
+              </div>
+            </a>
+          </div>
+
+          <!-- Recent Campus Tickets Cards Inside Window -->
+          <div>
+            <div class="flex items-center justify-between mb-3.5">
+              <h4 class="font-semibold text-base tracking-tight">Recent campus requests</h4>
+              <a href="#/requests" class="text-xs font-medium text-[#575754] hover:text-[#0a0a0a]">View all &rarr;</a>
             </div>
-          </section>
-
-          <section class="mt-28 text-center">
-            <h2 class="zen-h2">Let's fix it<span style="color:#7fd100">.</span></h2>
-            <p class="zen-lead mx-auto">Spotted a problem on campus? It takes under a minute to report.</p>
-            <a href="#/report" class="zen-cta mt-9">Start your request<span class="arrow"><i data-lucide="arrow-up-right" class="w-4 h-4"></i></span></a>
-          </section>
-
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              ${recent.map((t, idx) => `
+                <a href="#/ticket/${t.id}" class="group no-underline">
+                  <div class="rounded-2xl p-4 min-h-[124px] flex flex-col justify-between ${idx < 2 ? 'bg-[#141413] text-white' : 'bg-white border border-black/10 text-[#0a0a0a]'} transition group-hover:-translate-y-0.5">
+                    <div class="text-sm font-medium leading-snug line-clamp-2">${esc(t.title)}</div>
+                    <div class="flex items-center justify-between text-[11px] opacity-75 font-mono pt-3">
+                      <span>${t.id}</span>
+                      <span>${esc(t.status)}</span>
+                    </div>
+                  </div>
+                  <div class="mt-2.5">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium" style="background:${CAT_PASTEL[t.category] || '#efefed'};color:#0a0a0a">${esc(t.category)}</span>
+                    <div class="text-xs font-semibold text-[#0a0a0a] mt-1 truncate">${esc(t.location)}</div>
+                    <div class="text-[11px] text-[#575754]">${timeAgo(t.createdAt)} &middot; ${t.upvotes} affected</div>
+                  </div>
+                </a>
+              `).join('')}
+            </div>
+          </div>
         </div>
-      </section>
-    </div>`;
+      </div>
+    </section>
+
+    <!-- Floating Double-Ringed CTA Dock Below App Window -->
+    <div class="flex justify-center -mt-6 relative z-10 px-4">
+      <div class="ud-cta-dock">
+        ${loopCta('Report an issue', '#/report')}
+      </div>
+    </div>
+
+    <!-- 5. STAGGERED ARCHITECTURAL CHECKERBOARD GRID (Screenshot 12) -->
+    <section class="pt-20 pb-24">
+      <div class="text-center max-w-2xl mx-auto px-4 mb-14">
+        <p class="ud-handwritten text-2xl text-[var(--ud-muted)] mb-2">the runaround tax</p>
+        <h2 class="text-3xl sm:text-5xl font-semibold tracking-[-0.042em] leading-[1.06]">
+          Campus issues shouldn&rsquo;t<br>take this much chasing
+        </h2>
+      </div>
+
+      <div class="max-w-[1360px] mx-auto">
+        <div class="ud-checker-grid">
+          <!-- Row 1 -->
+          <div class="ud-checker-cell">${renderCheckerCard(checkerCards[0])}</div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell">${renderCheckerCard(checkerCards[1])}</div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+
+          <!-- Row 2 -->
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell">${renderCheckerCard(checkerCards[2])}</div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell">${renderCheckerCard(checkerCards[3])}</div>
+          <div class="ud-checker-cell p-5">
+            <span class="ud-pin br"></span>
+            <div class="text-4xl sm:text-5xl font-semibold tracking-[-0.04em]">${c.total}<sup class="text-2xl">+</sup></div>
+            <div class="text-base font-medium mt-1">live requests</div>
+          </div>
+          <div class="ud-checker-cell p-5">
+            <span class="ud-pin bl"></span>
+            <div class="text-4xl sm:text-5xl font-semibold tracking-[-0.04em]">6</div>
+            <div class="text-base font-medium mt-1">departments</div>
+          </div>
+
+          <!-- Row 3 -->
+          <div class="ud-checker-cell">${renderCheckerCard(checkerCards[4])}</div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell">${renderCheckerCard(checkerCards[5])}</div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell p-5">
+            <span class="ud-pin tl"></span>
+            <span class="ud-pin bl"></span>
+            <div class="text-xl sm:text-2xl font-semibold tracking-[-0.03em] leading-snug">
+              one desk<br>keeps them<br>in sync
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>`;
   }
 
+  /* ---------- SHARED TICKET CARD ---------- */
   function ticketRow(t) {
     const sla = getSlaInfo(t);
     const hasImg = !!t.image;
     const commentCount = (t.comments || []).length;
-    return `<a href="#/ticket/${t.id}" data-ticket-card="${t.id}" class="bg-card rounded-2xl p-5 md:p-6 flex flex-col gap-3.5 hover:border-[#a3ff12]/50 hover:shadow-[0_12px_36px_rgba(163,255,18,0.12)] transition-all group">
-      <div class="flex flex-wrap items-center gap-2 justify-between">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="font-mono text-xs text-[#a3ff12] bg-[#a3ff12]/10 border border-[#a3ff12]/25 px-2.5 py-1 rounded-md font-bold tracking-wider">${t.id}</span>
-          <span class="chip bg-white/10 text-gray-300 border border-white/10"><i data-lucide="${catIcon(t.category)}" class="w-3.5 h-3.5 text-[#a3ff12]"></i>${esc(t.category)}</span>
-          <span class="chip bg-white/5 text-gray-300 border border-white/10 text-[11px]"><i data-lucide="building-2" class="w-3 h-3 text-[#a3ff12]"></i>${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</span>
+    const badgeColor = CAT_PASTEL[t.category] || '#bce6fb';
+    return `<a href="#/ticket/${t.id}" data-ticket-card="${t.id}" class="ud-surface-card p-5 sm:p-6 flex flex-col gap-4 hover:border-[var(--ud-ink)] hover:-translate-y-0.5 no-underline text-[var(--ud-ink)] group">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span class="ud-pastel-badge" style="background:${badgeColor}">
+            <i data-lucide="${catIcon(t.category)}" class="w-4 h-4"></i>
+          </span>
+          <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--ud-canvas)] border border-[var(--ud-line)]">${t.id}</span>
+          <span class="text-xs font-semibold">${esc(t.category)}</span>
+          <span class="text-xs text-[var(--ud-muted)]">&middot; ${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</span>
           ${prioChip(t.priority)}
           <span class="sla-pill ${sla.cls}"><i data-lucide="${sla.icon}" class="w-3 h-3"></i>${sla.text}</span>
-          ${hasImg ? `<span class="inline-flex items-center gap-1 text-[11px] text-[#a3ff12] bg-[#a3ff12]/10 border border-[#a3ff12]/20 px-2 py-0.5 rounded-full"><i data-lucide="image" class="w-3 h-3"></i>Photo</span>` : ''}
+          ${hasImg ? `<span class="chip bg-[#dff458] text-[#0a0a0a]"><i data-lucide="image" class="w-3 h-3"></i>Photo</span>` : ''}
         </div>
         <div class="flex items-center gap-2">
-          ${t.rating ? `<span class="text-xs text-amber-300 bg-amber-400/10 border border-amber-400/25 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">★ ${t.rating}.0</span>` : ''}
+          ${t.rating ? `<span class="chip bg-[#f0be78]/60 text-[#0a0a0a]">★ ${t.rating}.0</span>` : ''}
           ${statusChip(t.status)}
-          <span class="w-7 h-7 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 group-hover:text-[#a3ff12] group-hover:border-[#a3ff12]/40 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"><i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></span>
+          <span class="w-8 h-8 rounded-full bg-[var(--ud-canvas)] border border-[var(--ud-line)] flex items-center justify-center group-hover:bg-[#c5f135] group-hover:border-[#0a0a0a] transition-colors">
+            <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+          </span>
         </div>
       </div>
+
       <div>
-        <div class="font-bold text-lg leading-snug text-white group-hover:text-[#a3ff12] transition-colors">${esc(t.title)}</div>
-        <p class="text-sm text-gray-400 mt-1 line-clamp-2 leading-relaxed">${esc(t.description)}</p>
+        <div class="font-semibold text-lg sm:text-xl tracking-[-0.02em] leading-snug">${esc(t.title)}</div>
+        <p class="text-sm text-[var(--ud-muted)] mt-1 line-clamp-2 leading-relaxed">${esc(t.description)}</p>
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400 pt-3 border-t border-white/5">
-        <span class="inline-flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#a3ff12]"></i>${esc(t.location)}</span>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ud-muted)] pt-3 border-t border-[var(--ud-line-soft)]">
+        <span class="inline-flex items-center gap-1.5 font-medium text-[var(--ud-ink)]"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i>${esc(t.location)}</span>
         <span class="inline-flex items-center gap-3">
-          ${commentCount > 0 ? `<span class="inline-flex items-center gap-1 text-gray-300"><i data-lucide="message-square" class="w-3 h-3 text-[#a3ff12]"></i>${commentCount}</span>` : ''}
-          <span class="inline-flex items-center gap-1"><i data-lucide="users" class="w-3.5 h-3.5 text-gray-400"></i><span class="vote-count">${t.upvotes} affected</span></span>
-          <span>${esc(t.contactName)} · ${timeAgo(t.createdAt)}</span>
+          ${commentCount > 0 ? `<span class="inline-flex items-center gap-1"><i data-lucide="message-square" class="w-3.5 h-3.5"></i>${commentCount}</span>` : ''}
+          <span class="inline-flex items-center gap-1"><i data-lucide="users" class="w-3.5 h-3.5"></i><span class="vote-count">${t.upvotes} affected</span></span>
+          <span>${esc(t.contactName)} &middot; ${timeAgo(t.createdAt)}</span>
         </span>
-      </div></a>`;
+      </div>
+    </a>`;
   }
 
+  /* ---------- PAGE 2: REPORT ISSUE (#/report) ---------- */
   function pageReport(params) {
     if (params.get('cat') && CATEGORIES.some(c => c.name === params.get('cat'))) ui.draftCat = params.get('cat');
     const authUser = getAuthUser();
     const savedName = (authUser && authUser.name) || localStorage.getItem('unidesk_name') || localStorage.getItem('campuscare_name') || '';
     const currentDept = DEPT_MAP[ui.draftCat] || DEPARTMENTS[0];
-    return `<div class="max-w-5xl mx-auto">
-      ${heading('Report an issue', 'Tell us what is wrong and where. We will route it to the right team.', '', 'SUBMIT TICKET')}
-      
-      <!-- Duplicate Prevention Live Notification (Debounced, Accessible) -->
-      <div id="duplicate-alert" role="alert" aria-live="polite" class="hidden mb-6 bg-[#162012]/90 border border-[#a3ff12]/40 rounded-3xl p-5 shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-xl animate-fade"></div>
+    const slaHrs = SLA_HOURS[ui.draftPrio] || 24;
 
-      <form id="report-form" data-submit="report-submit" novalidate class="w-full bg-card rounded-3xl p-8 sm:p-12 md:p-14 space-y-12 border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.5)]">
-        <div>
-          <div class="flex items-center justify-between mb-5">
-            <label class="block font-bold text-lg text-white tracking-tight">1. What type of issue is it?</label>
-            <span class="text-xs text-[#a3ff12] font-mono tracking-wider">// Select category</span>
-          </div>
-          <div id="cat-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 sm:gap-4">${CATEGORIES.map(k => catBtn(k)).join('')}</div>
-          <p id="e-cat" role="alert" aria-live="polite" class="hidden text-red-400 text-sm mt-3 font-medium">Please choose a category.</p>
-        </div>
-        <div class="pt-10 border-t border-white/10">
-          <div class="flex items-center justify-between mb-5">
-            <label class="block font-bold text-lg text-white tracking-tight">2. How urgent is it?</label>
-            <span class="text-xs text-gray-400 font-mono tracking-wider">Default: Medium</span>
-          </div>
-          <div id="prio-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-4">${PRIORITIES.map(p => prioBtn(p)).join('')}</div>
-        </div>
-        <div class="pt-10 border-t border-white/10 space-y-7">
-          <div class="flex items-center justify-between mb-1">
-            <label class="block font-bold text-lg text-white tracking-tight">3. Incident Details</label>
-            <span class="text-xs text-[#a3ff12] font-mono tracking-wider">// Department & info</span>
-          </div>
+    return `<div>
+      ${heading('Report a campus issue', 'Tell us what needs attention and where. Unidesk routes it straight to the responsible department.', '', 'takes under 60 seconds')}
+
+      <!-- Duplicate Prevention Live Alert -->
+      <div id="duplicate-alert" role="alert" aria-live="polite" class="hidden mb-6 bg-[#c5f135] text-[#0a0a0a] rounded-3xl p-5 border border-black/15"></div>
+
+      <div class="grid lg:grid-cols-12 gap-6 items-start">
+        <form id="report-form" data-submit="report-submit" novalidate class="lg:col-span-8 ud-surface-card p-6 sm:p-10 space-y-9">
           <div>
-            <label for="f-title" class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2.5">Issue Title</label>
-            <div class="relative flex items-center">
-              <i data-lucide="type" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none z-10"></i>
-              <input id="f-title" data-input="report-typing" aria-describedby="e-title" class="field !pl-12 !pr-5 !py-4 text-base" maxlength="80" placeholder="Short title, e.g. Projector not turning on in LH-3">
+            <div class="flex items-baseline justify-between mb-4">
+              <label class="font-semibold text-lg tracking-tight">What needs fixing?</label>
+              <span class="ud-handwritten text-xl text-[var(--ud-muted)]">1/3</span>
             </div>
-            <p id="e-title" role="alert" aria-live="polite" class="hidden text-red-400 text-sm mt-2 font-medium">Title needs at least 5 characters.</p>
+            <div id="cat-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">${CATEGORIES.map(catBtn).join('')}</div>
+            <p id="e-cat" role="alert" aria-live="polite" class="hidden text-red-600 text-sm mt-2.5 font-medium">Please choose a category.</p>
           </div>
-          <div class="grid sm:grid-cols-2 gap-6">
+
+          <div class="pt-7 border-t border-[var(--ud-line-soft)]">
+            <div class="flex items-baseline justify-between mb-4">
+              <label class="font-semibold text-lg tracking-tight">How urgent is it?</label>
+              <span class="ud-handwritten text-xl text-[var(--ud-muted)]">2/3</span>
+            </div>
+            <div id="prio-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">${PRIORITIES.map(prioBtn).join('')}</div>
+          </div>
+
+          <div class="pt-7 border-t border-[var(--ud-line-soft)] space-y-5">
+            <div class="flex items-baseline justify-between">
+              <label class="font-semibold text-lg tracking-tight">Where &amp; what happened?</label>
+              <span class="ud-handwritten text-xl text-[var(--ud-muted)]">3/3</span>
+            </div>
+
             <div>
-              <label for="f-dept" class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2.5">Campus Department</label>
-              <div class="relative flex items-center">
-                <i data-lucide="building-2" class="w-4 h-4 text-[#a3ff12] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none z-10"></i>
-                <select id="f-dept" class="field !pl-12 !pr-10 !py-4 text-base appearance-none cursor-pointer">
+              <label for="f-title" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Issue Summary</label>
+              <input id="f-title" data-input="report-typing" aria-describedby="e-title" class="field" maxlength="80" placeholder="e.g. Eduroam Wi-Fi dropping in Library Floor 2">
+              <p id="e-title" role="alert" aria-live="polite" class="hidden text-red-600 text-xs mt-1.5 font-medium">Title needs at least 5 characters.</p>
+            </div>
+
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label for="f-dept" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Assigned Department</label>
+                <select id="f-dept" class="field cursor-pointer">
                   ${DEPARTMENTS.map(d => `<option value="${d}" ${currentDept === d ? 'selected' : ''}>${d}</option>`).join('')}
                 </select>
-                <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-              </div>
-              <p class="text-[11px] text-[#a1a89c] mt-1.5 font-mono">Designated campus unit responsible for resolution</p>
-            </div>
-            <div>
-              <label for="f-loc" class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2.5">Specific Location</label>
-              <div class="relative flex items-center">
-                <i data-lucide="map-pin" class="w-4 h-4 text-[#a3ff12] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none z-10"></i>
-                <input id="f-loc" data-input="report-typing" aria-describedby="e-loc" class="field !pl-12 !pr-5 !py-4 text-base" placeholder="e.g. Block C, Room 204 or North Gate Pathway">
-              </div>
-              <p id="e-loc" role="alert" aria-live="polite" class="hidden text-red-400 text-sm mt-2 font-medium">Location is required.</p>
-            </div>
-          </div>
-          <div class="grid sm:grid-cols-2 gap-6">
-            <div>
-              <label for="f-name" class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2.5">Contact Name</label>
-              <div class="relative flex items-center">
-                <i data-lucide="user" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none z-10"></i>
-                <input id="f-name" aria-describedby="e-name" class="field !pl-12 !pr-5 !py-4 text-base" placeholder="Your name" value="${esc(savedName)}">
-              </div>
-              <p id="e-name" role="alert" aria-live="polite" class="hidden text-red-400 text-sm mt-2 font-medium">Contact name is required.</p>
-            </div>
-            <div>
-              <label for="f-sid" class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2.5">Student / Staff ID <span class="text-[#a1a89c] font-normal font-mono lowercase">(optional)</span></label>
-              <div class="relative flex items-center">
-                <i data-lucide="id-card" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none z-10"></i>
-                <input id="f-sid" class="field !pl-12 !pr-5 !py-4 text-base" placeholder="e.g. 2024-CS-089 or EMP-401">
-              </div>
-            </div>
-          </div>
-          <div>
-            <label for="f-desc" class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2.5">Description</label>
-            <textarea id="f-desc" rows="5" maxlength="500" data-input="report-typing" aria-describedby="e-desc" class="field resize-none text-base leading-relaxed !p-5" placeholder="Describe the problem in detail. What happened, since when, who is affected?"></textarea>
-            <div class="flex justify-between mt-2.5">
-              <p id="e-desc" role="alert" aria-live="polite" class="hidden text-red-400 text-sm font-medium">Description needs at least 10 characters.</p>
-              <span class="text-xs text-gray-400 font-mono ml-auto"><span id="desc-count">0</span>/500</span>
-            </div>
-          </div>
-
-          <!-- Photo Proof / Media Attachment Dropzone -->
-          <div>
-            <div class="flex items-center justify-between mb-2.5">
-              <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400">Photo Proof / Attachment <span class="text-[#a1a89c] font-normal font-mono lowercase">(optional)</span></label>
-              <span class="text-xs text-[#a3ff12] font-mono">// Instant mobile camera or upload</span>
-            </div>
-            
-            <input type="file" id="f-image-input" accept="image/*" class="hidden" data-change="image-upload">
-            
-            <div id="image-dropzone" class="file-dropzone flex flex-col items-center justify-center gap-3" data-action="trigger-upload" tabindex="0" role="button" aria-label="Upload photo proof">
-              <div class="w-12 h-12 rounded-full bg-[#a3ff12]/15 border border-[#a3ff12]/30 flex items-center justify-center text-[#a3ff12]">
-                <i data-lucide="camera" class="w-6 h-6"></i>
               </div>
               <div>
-                <p class="text-sm font-bold text-white">Click to upload photo or take picture</p>
-                <p class="text-xs text-gray-400 mt-1">PNG, JPG, WebP supported · Automatically compressed</p>
+                <label for="f-loc" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Building &amp; Room</label>
+                <input id="f-loc" data-input="report-typing" aria-describedby="e-loc" class="field" placeholder="e.g. Aryabhatta Block, LH-3">
+                <p id="e-loc" role="alert" aria-live="polite" class="hidden text-red-600 text-xs mt-1.5 font-medium">Location is required.</p>
               </div>
             </div>
 
-            <div id="image-preview-wrap" class="hidden mt-4 relative inline-block">
-              <img id="image-preview" src="" alt="Photo preview" class="w-48 h-32 object-cover rounded-2xl border border-[#a3ff12]/40 shadow-xl">
-              <button type="button" data-action="remove-image" aria-label="Remove image" class="absolute -top-2.5 -right-2.5 w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow-lg hover:bg-red-600 transition">
-                <i data-lucide="x" class="w-4 h-4"></i>
-              </button>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label for="f-name" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Your Name</label>
+                <input id="f-name" aria-describedby="e-name" class="field" placeholder="Full name" value="${esc(savedName)}">
+                <p id="e-name" role="alert" aria-live="polite" class="hidden text-red-600 text-xs mt-1.5 font-medium">Contact name is required.</p>
+              </div>
+              <div>
+                <label for="f-sid" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Student / Staff ID (optional)</label>
+                <input id="f-sid" class="field" placeholder="e.g. 2024-CS-089">
+              </div>
+            </div>
+
+            <div>
+              <label for="f-desc" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Details</label>
+              <textarea id="f-desc" rows="4" maxlength="500" data-input="report-typing" aria-describedby="e-desc" class="field resize-none leading-relaxed" placeholder="Describe what happened, since when, and how many students are impacted..."></textarea>
+              <div class="flex justify-between mt-1.5">
+                <p id="e-desc" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-medium">Description needs at least 10 characters.</p>
+                <span class="text-xs text-[var(--ud-muted)] font-mono ml-auto"><span id="desc-count">0</span>/500</span>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Photo Proof (optional)</label>
+              <input type="file" id="f-image-input" accept="image/*" class="hidden" data-change="image-upload">
+              <div id="image-dropzone" class="file-dropzone flex flex-col items-center justify-center gap-2" data-action="trigger-upload" tabindex="0" role="button" aria-label="Upload photo proof">
+                <span class="ud-pastel-badge bg-[#c5f135]"><i data-lucide="camera" class="w-4 h-4"></i></span>
+                <p class="text-sm font-semibold">Click to attach a photo or capture from camera</p>
+                <p class="text-xs text-[var(--ud-muted)]">Auto-compressed client-side &middot; Stored offline-ready</p>
+              </div>
+              <div id="image-preview-wrap" class="hidden mt-3 relative inline-block">
+                <img id="image-preview" src="" alt="Photo preview" class="w-48 h-32 object-cover rounded-2xl border border-black/15">
+                <button type="button" data-action="remove-image" aria-label="Remove image" class="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#0a0a0a] text-white flex items-center justify-center">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
             </div>
           </div>
 
-        </div>
-        <div class="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <span class="text-xs text-gray-400 flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4 text-[#a3ff12]"></i>Directly routed to the corresponding campus department</span>
-          <button class="btn-primary !py-4 !px-10 text-base font-bold w-full sm:w-auto shadow-xl" type="submit"><i data-lucide="send" class="w-4 h-4 stroke-[2.5]"></i>Submit Request</button>
-        </div>
-      </form>
+          <div class="pt-6 border-t border-[var(--ud-line-soft)] flex flex-wrap items-center justify-between gap-4">
+            <span class="text-xs text-[var(--ud-muted)]">Routed automatically with live SLA tracking</span>
+            ${loopSubmit('Submit request')}
+          </div>
+        </form>
+
+        <!-- Two-Tone Acid-Lime Live SLA Summary Card -->
+        <aside class="lg:col-span-4 space-y-3 lg:sticky lg:top-24">
+          <div class="rounded-3xl overflow-hidden border border-black/10 shadow-sm">
+            <div class="bg-[#c5f135] text-[#0a0a0a] p-7 min-h-[210px] flex flex-col justify-between">
+              <div class="font-semibold text-base">Target turnaround</div>
+              <div>
+                <span class="text-6xl font-bold tracking-[-0.05em] leading-none">${slaHrs}h</span>
+                <span class="text-sm font-semibold ml-1">/ target SLA</span>
+              </div>
+            </div>
+            <div class="bg-[var(--ud-surface)] p-6">
+              <div class="font-semibold text-sm mb-3">What&rsquo;s included</div>
+              <ul class="ud-sq-list text-xs">
+                <li><span class="ud-sq-bullet"></span><span>Category: <strong>${esc(ui.draftCat || 'Choose above')}</strong></span></li>
+                <li><span class="ud-sq-bullet"></span><span>Unit: <strong>${esc(currentDept)}</strong></span></li>
+                <li><span class="ud-sq-bullet"></span><span>Priority: <strong>${esc(ui.draftPrio)}</strong></span></li>
+                <li><span class="ud-sq-bullet"></span><span>Live clarification thread &amp; CSAT</span></li>
+              </ul>
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>`;
   }
 
   function catBtn(k) {
     const on = ui.draftCat === k.name;
-    return `<button type="button" data-action="pick-cat" data-cat="${k.name}" class="text-left rounded-2xl p-4 sm:p-5 border transition-all ${on ? 'border-[#a3ff12] bg-[#a3ff12]/15 text-white ring-2 ring-[#a3ff12]/30 shadow-[0_0_24px_rgba(163,255,18,0.2)]' : 'border-white/10 bg-white/[0.03] text-gray-300 hover:border-[#a3ff12]/40 hover:bg-white/[0.06]'} flex flex-col justify-between min-h-[105px] group">
-      <i data-lucide="${k.icon}" class="w-5 h-5 ${on ? 'text-[#a3ff12]' : 'text-gray-400 group-hover:text-[#a3ff12]'} mb-2.5 transition"></i>
-      <div>
-        <div class="text-sm font-bold tracking-tight">${k.name}</div>
-        <div class="text-[11px] text-gray-400 mt-1 line-clamp-1">${k.desc}</div>
-      </div></button>`;
+    const badge = CAT_PASTEL[k.name] || '#bce6fb';
+    return `<button type="button" data-action="pick-cat" data-cat="${k.name}" class="text-left rounded-2xl p-4 border transition-all cursor-pointer ${on ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'} flex flex-col justify-between min-h-[112px]">
+      <span class="ud-pastel-badge" style="background:${badge}">
+        <i data-lucide="${k.icon}" class="w-4 h-4"></i>
+      </span>
+      <div class="mt-3">
+        <div class="text-sm font-semibold tracking-tight">${k.name}</div>
+        <div class="text-[11px] ${on ? 'text-white/70' : 'text-[var(--ud-muted)]'} mt-0.5 line-clamp-1">${k.desc}</div>
+      </div>
+    </button>`;
   }
 
   function prioBtn(p) {
     const on = ui.draftPrio === p;
-    return `<button type="button" data-action="pick-prio" data-prio="${p}" class="rounded-2xl py-3.5 px-4 text-sm font-bold border transition-all ${on ? 'border-[#a3ff12] bg-[#a3ff12]/20 text-[#a3ff12] ring-2 ring-[#a3ff12]/30 shadow-[0_0_20px_rgba(163,255,18,0.2)]' : 'border-white/10 bg-white/[0.03] text-gray-300 hover:border-[#a3ff12]/40 hover:text-white'}">${p}</button>`;
+    return `<button type="button" data-action="pick-prio" data-prio="${p}" class="rounded-full py-3 px-4 text-sm font-semibold border transition-all cursor-pointer ${on ? 'bg-[#c5f135] text-[#0a0a0a] border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'}">${p}</button>`;
   }
 
+  /* ---------- PAGE 3: TRACK REQUESTS (#/requests) ---------- */
   function pageRequests() {
-    return `${heading('Track requests', 'Every submitted issue and its current status.', `<a href="#/report" class="btn-primary !py-2.5 !px-5 text-sm"><i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>New request</a>`, 'CAMPUS STATUS')}
-    
-    <!-- Campus Health & Facility Matrix -->
+    const zoneColors = ['#bce6fb', '#a4bba3', '#c5f135', '#f0be78', '#fa875a', '#dff458'];
+    return `${heading('Track campus requests', 'Monitor live building health, SLA timers, and resolution updates across every zone.', loopCta('New request', '#/report'), 'live campus loop')}
+
+    <!-- Campus Facility Matrix -->
     <div class="mb-8">
-      <div class="flex items-center justify-between mb-3.5">
-        <div class="text-xs font-mono uppercase tracking-wider text-[#a3ff12] font-semibold flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-[#a3ff12] shadow-[0_0_8px_#a3ff12]"></span>// CAMPUS FACILITY STATUS MATRIX
-        </div>
-        <span class="text-xs text-gray-400 font-mono">Select a zone to filter</span>
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)]">Campus Facility Matrix</span>
+        ${ui.filterZone !== 'ALL' ? `<button type="button" data-action="clear-zone" class="text-xs font-semibold underline cursor-pointer bg-transparent border-none text-[var(--ud-ink)]">Clear building filter &times;</button>` : `<span class="ud-handwritten text-lg text-[var(--ud-muted)]">click any zone to filter</span>`}
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        ${CAMPUS_ZONES.map(z => {
+        ${CAMPUS_ZONES.map((z, idx) => {
       const zoneTickets = tickets.filter(t => t.location.toLowerCase().includes(z.match));
       const urgent = zoneTickets.filter(t => t.priority === 'Urgent' && t.status !== 'Resolved').length;
       const open = zoneTickets.filter(t => t.status !== 'Resolved').length;
       const isSel = ui.filterZone === z.id;
-      const statusDot = urgent > 0 ? 'bg-red-500 shadow-[0_0_8px_#ef4444]' : open > 0 ? 'bg-amber-400 shadow-[0_0_8px_#f59e0b]' : 'bg-[#a3ff12] shadow-[0_0_8px_#a3ff12]';
+      const dot = urgent > 0 ? 'bg-[#fa875a]' : open > 0 ? 'bg-[#f0be78]' : 'bg-[#a4bba3]';
       return `<button type="button" data-action="set-zone" data-zone="${z.id}" class="building-card text-left ${isSel ? 'active' : ''}">
-            <div class="flex items-center justify-between mb-2">
-              <i data-lucide="${z.icon}" class="w-4 h-4 ${isSel ? 'text-[#a3ff12]' : 'text-gray-400'}"></i>
-              <span class="w-2 h-2 rounded-full ${statusDot}"></span>
+            <div class="flex items-center justify-between mb-3">
+              <span class="ud-pastel-badge !w-7 !h-7" style="background:${zoneColors[idx % zoneColors.length]}"><i data-lucide="${z.icon}" class="w-3.5 h-3.5"></i></span>
+              <span class="w-2.5 h-2.5 rounded-full ${dot} border border-black/15"></span>
             </div>
-            <div class="font-bold text-xs text-white truncate">${z.name}</div>
-            <div class="text-[11px] text-gray-400 mt-1 font-mono">${open} active · ${z.floor}</div>
+            <div class="font-semibold text-xs truncate">${z.name}</div>
+            <div class="text-xl font-semibold tracking-tight mt-1">${open} <span class="text-[11px] font-normal opacity-70">open</span></div>
           </button>`;
     }).join('')}
       </div>
-      ${ui.filterZone !== 'ALL' ? `<div class="mt-2 text-right"><button data-action="clear-zone" class="text-xs text-[#a3ff12] hover:underline font-mono">Clear zone filter ✕</button></div>` : ''}
     </div>
 
-    <div class="bg-card rounded-3xl p-4 md:p-5 mb-6 border border-white/10 grid gap-3.5 lg:grid-cols-[1fr_auto_auto_auto]">
+    <div class="ud-surface-card p-3.5 sm:p-4 mb-5 grid gap-3 lg:grid-cols-[1fr_auto_auto_auto]">
       <div class="relative flex items-center">
-        <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-        <input id="q" data-input="search-requests" class="field !pl-12 !pr-4 !py-3" placeholder="Search title, ID, location, department or reporter" value="${esc(ui.q)}">
+        <i data-lucide="search" class="w-4 h-4 text-[var(--ud-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        <input id="q" data-input="search-requests" class="field !pl-11 !py-2.5" placeholder="Search ticket ID (CC-101), title, building, or department..." value="${esc(ui.q)}">
       </div>
-      <select class="field lg:w-48 !py-3" data-change="filter-cat"><option value="ALL">All categories</option>${CATEGORIES.map(k => `<option ${ui.filterCat === k.name ? 'selected' : ''}>${k.name}</option>`).join('')}</select>
-      <select class="field lg:w-52 !py-3" data-change="filter-dept"><option value="ALL">All departments</option>${DEPARTMENTS.map(d => `<option ${ui.filterDept === d ? 'selected' : ''}>${d}</option>`).join('')}</select>
-      <select class="field lg:w-44 !py-3" data-change="sort-requests"><option value="new" ${ui.sort === 'new' ? 'selected' : ''}>Newest first</option><option value="votes" ${ui.sort === 'votes' ? 'selected' : ''}>Most affected</option><option value="prio" ${ui.sort === 'prio' ? 'selected' : ''}>Highest priority</option></select>
+      <select class="field lg:w-44 !py-2.5" data-change="filter-cat"><option value="ALL">All categories</option>${CATEGORIES.map(k => `<option ${ui.filterCat === k.name ? 'selected' : ''}>${k.name}</option>`).join('')}</select>
+      <select class="field lg:w-52 !py-2.5" data-change="filter-dept"><option value="ALL">All departments</option>${DEPARTMENTS.map(d => `<option ${ui.filterDept === d ? 'selected' : ''}>${d}</option>`).join('')}</select>
+      <select class="field lg:w-40 !py-2.5" data-change="sort-requests"><option value="new" ${ui.sort === 'new' ? 'selected' : ''}>Newest first</option><option value="votes" ${ui.sort === 'votes' ? 'selected' : ''}>Most affected</option><option value="prio" ${ui.sort === 'prio' ? 'selected' : ''}>Highest priority</option></select>
     </div>
-    <div id="status-tabs" class="flex gap-2.5 overflow-x-auto pb-2 mb-6"></div>
-    <div id="req-list" class="grid gap-3.5"></div>`;
+
+    <div id="status-tabs" class="flex gap-2 overflow-x-auto pb-2 mb-5"></div>
+    <div id="req-list" class="grid gap-3"></div>`;
   }
 
   function renderRequestList() {
@@ -1291,780 +1458,578 @@ const App = (() => {
     const tabs = [['ALL', 'All', c.total], ['Open', 'Open', c.open], ['In Progress', 'In Progress', c.prog], ['Resolved', 'Resolved', c.done]];
     const tabsEl = $('status-tabs');
     if (tabsEl) {
-      tabsEl.innerHTML = tabs.map(([v, l, n]) => `<button type="button" data-action="set-status" data-status="${v}" class="shrink-0 rounded-full px-5 py-2.5 text-sm font-bold transition-all ${ui.filterStatus === v ? 'bg-[#a3ff12] text-[#0c0f0a] shadow-[0_4px_20px_rgba(163,255,18,0.35)]' : 'bg-white/[0.04] border border-white/10 text-gray-300 hover:text-white hover:border-[#a3ff12]/30'}">${l} <span class="${ui.filterStatus === v ? 'bg-[#0c0f0a]/20 text-[#0c0f0a]' : 'bg-white/10 text-gray-400'} px-2 py-0.5 rounded-full text-xs font-mono ml-1">${n}</span></button>`).join('');
+      tabsEl.innerHTML = tabs.map(([v, l, n]) => `<button type="button" data-action="set-status" data-status="${v}" class="shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${ui.filterStatus === v ? 'bg-[#0a0a0a] text-white border border-[#0a0a0a]' : 'bg-[var(--ud-surface)] border border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'}">${l} <span class="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-mono ${ui.filterStatus === v ? 'bg-[#c5f135] text-[#0a0a0a]' : 'bg-[var(--ud-canvas)]'}">${n}</span></button>`).join('');
     }
     const listEl = $('req-list');
     if (listEl) {
-      listEl.innerHTML = list.length ? list.map(ticketRow).join('') : `<div class="bg-card rounded-3xl p-12 text-center border border-white/10"><div class="w-16 h-16 rounded-full bg-[#a3ff12]/15 border border-[#a3ff12]/30 flex items-center justify-center mx-auto mb-4 text-[#a3ff12]"><i data-lucide="inbox" class="w-7 h-7"></i></div><div class="font-bold text-xl text-white">No requests found</div><p class="text-sm text-gray-400 mt-2 max-w-sm mx-auto">Try different keywords or filters, or submit a new campus request.</p><a href="#/report" class="btn-primary mt-6 inline-flex"><i data-lucide="plus" class="w-4 h-4"></i>New request</a></div>`;
+      listEl.innerHTML = list.length ? list.map(ticketRow).join('') : `<div class="ud-surface-card p-12 text-center"><span class="ud-pastel-badge bg-[#c5f135] mx-auto mb-3"><i data-lucide="inbox" class="w-4 h-4"></i></span><div class="font-semibold text-xl">No matching requests</div><p class="text-sm text-[var(--ud-muted)] mt-1 max-w-sm mx-auto">Try clearing your filters or submit a new campus issue.</p><div class="mt-5 flex justify-center">${loopCta('Report an issue', '#/report')}</div></div>`;
     }
     lucide.createIcons();
   }
 
+  /* ---------- PAGE 4: TICKET DETAIL (#/ticket/:id) ---------- */
   function pageTicket(id) {
     const t = tickets.find(x => x.id === id);
-    if (!t) return `<div class="bg-card rounded-3xl p-12 text-center border border-white/10"><div class="font-bold text-2xl text-white mb-2">Ticket not found</div><p class="text-gray-400 mb-6 text-sm">We couldn't locate request ID ${esc(id)}.</p><a href="#/requests" class="btn-primary inline-flex">Back to requests</a></div>`;
+    if (!t) return `<div class="ud-surface-card p-12 text-center"><div class="font-semibold text-2xl mb-2">Ticket not found</div><p class="text-[var(--ud-muted)] mb-6 text-sm">Could not find ticket ID ${esc(id)}.</p><a href="#/requests" class="btn-primary">Back to requests</a></div>`;
     const idx = STATUSES.indexOf(t.status);
     const sla = getSlaInfo(t);
     const comments = t.comments || [];
+    const badgeColor = CAT_PASTEL[t.category] || '#bce6fb';
 
-    const staffActions = isStaff() ? `<div id="staff-action-box" class="bg-card rounded-3xl p-6 md:p-7 border border-white/10 mt-6 shadow-xl space-y-4">
-      <div class="font-bold text-base flex items-center justify-between text-[#a3ff12] font-mono text-sm uppercase tracking-wider">
-        <span class="flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4"></i>Staff Dispatch &amp; Actions</span>
-        <span class="text-xs text-gray-400">Authenticated Staff</span>
+    const staffActions = isStaff() ? `<div id="staff-action-box" class="ud-surface-card p-6 mt-5 space-y-4 border-2 border-[#c5f135]">
+      <div class="flex items-center justify-between text-xs font-mono uppercase font-semibold">
+        <span>▪ Staff Dispatch Controls</span>
+        <span class="px-2 py-0.5 rounded-full bg-[#c5f135] text-[#0a0a0a]">Staff Active</span>
       </div>
       <div>
-        <label class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-2">Update Progression Status</label>
-        <div class="flex flex-wrap gap-2.5">${STATUSES.map(s => `<button type="button" data-action="set-ticket-status" data-id="${t.id}" data-status="${s}" class="rounded-xl px-4 py-2 text-sm font-bold border transition-all ${t.status === s ? 'border-[#a3ff12] bg-[#a3ff12]/20 text-[#a3ff12] shadow-[0_0_15px_rgba(163,255,18,0.25)]' : 'border-white/15 bg-white/[0.03] text-gray-300 hover:border-[#a3ff12]/50 hover:text-white'}">${s}</button>`).join('')}</div>
+        <label class="block text-xs font-semibold text-[var(--ud-muted)] mb-2">Progression Status</label>
+        <div class="flex flex-wrap gap-2">${STATUSES.map(s => `<button type="button" data-action="set-ticket-status" data-id="${t.id}" data-status="${s}" class="rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer transition-all ${t.status === s ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)]'}">${s}</button>`).join('')}</div>
       </div>
-      <div class="grid sm:grid-cols-2 gap-4 pt-2">
+      <div class="grid sm:grid-cols-2 gap-4 pt-1">
         <div>
-          <label for="assign-select-${t.id}" class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Assign Lead Technician</label>
+          <label for="assign-select-${t.id}" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1.5">Lead Technician</label>
           <select id="assign-select-${t.id}" class="field !py-2.5 text-sm" data-change="assign-ticket" data-id="${t.id}">
             ${TECHNICIANS.map(tech => `<option value="${tech}" ${t.assignee === tech ? 'selected' : ''}>${tech}</option>`).join('')}
           </select>
         </div>
         <div>
-          <label for="staff-note" class="block text-xs font-mono uppercase tracking-wider text-gray-400 mb-1.5">Resolution / Dispatch Note</label>
-          <input id="staff-note" class="field !py-2.5 text-sm" placeholder="e.g. Technician dispatched with replacement part">
+          <label for="staff-note" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1.5">Dispatch Note</label>
+          <input id="staff-note" class="field !py-2.5 text-sm" placeholder="e.g. Dispatched technician to room">
         </div>
       </div>
-    </div>` : `<p class="text-sm text-[#a1a89c] mt-6">Staff? <a href="#/staff" class="text-[#a3ff12] font-semibold hover:underline">Sign in</a> to update status or assign technicians.</p>`;
+    </div>` : `<p class="text-xs text-[var(--ud-muted)] mt-5">Campus operations team? <a href="#/staff" class="font-semibold text-[var(--ud-ink)] underline">Open Staff Portal</a> to update status or assign technicians.</p>`;
 
-    // CSAT Feedback Section (for Resolved tickets)
     let csatHtml = '';
     if (t.status === 'Resolved') {
       const currentRating = t.rating || 0;
-      const feedbackTags = ['⚡ Fast turnaround', '🔧 High quality fix', '👍 Clear updates', '🧹 Cleaned area'];
-      csatHtml = `<div class="bg-card rounded-3xl p-6 md:p-7 mt-6 border border-emerald-500/30 shadow-[0_12px_40px_rgba(16,185,129,0.1)]">
-        <div class="flex items-center justify-between mb-3">
-          <div class="font-mono text-xs uppercase tracking-wider text-emerald-400 font-semibold flex items-center gap-2">
-            <i data-lucide="star" class="w-4 h-4 fill-emerald-400 text-emerald-400"></i>// RESOLUTION SATISFACTION (CSAT)
-          </div>
-          <span id="csat-rated-badge" class="${currentRating > 0 ? '' : 'hidden'} text-xs text-emerald-300 font-mono font-bold bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">Rated ${currentRating}.0 / 5.0</span>
+      const feedbackTags = ['Fast turnaround', 'High quality fix', 'Clear updates', 'Cleaned area'];
+      csatHtml = `<div class="rounded-3xl bg-[#c5f135] text-[#0a0a0a] p-6 mt-5 border border-black/10">
+        <div class="flex items-center justify-between mb-2">
+          <span class="ud-handwritten text-xl">resolution feedback</span>
+          <span id="csat-rated-badge" class="${currentRating > 0 ? '' : 'hidden'} text-xs font-mono font-bold bg-[#0a0a0a] text-white px-2.5 py-0.5 rounded-full">Rated ${currentRating}.0 / 5.0</span>
         </div>
-        <h3 class="text-lg font-bold text-white mb-1">How satisfied are you with this resolution?</h3>
-        <p class="text-xs text-gray-400 mb-4">Your feedback helps improve campus facilities and staff recognition.</p>
-        <div id="csat-stars" class="flex items-center gap-3 mb-4">
-          ${[1, 2, 3, 4, 5].map(star => `<button type="button" data-action="rate-ticket" data-id="${t.id}" data-stars="${star}" class="star-btn text-2xl sm:text-3xl ${currentRating >= star ? 'active' : ''}" title="Rate ${star} star${star > 1 ? 's' : ''}">★</button>`).join('')}
+        <h3 class="text-lg font-semibold mb-1">How was this campus fix?</h3>
+        <div id="csat-stars" class="flex items-center gap-2.5 my-3">
+          ${[1, 2, 3, 4, 5].map(star => `<button type="button" data-action="rate-ticket" data-id="${t.id}" data-stars="${star}" class="star-btn text-3xl ${currentRating >= star ? 'active' : ''}" title="Rate ${star}">★</button>`).join('')}
         </div>
-        <div class="flex flex-wrap gap-2 pt-2 border-t border-white/5">
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-black/10">
           ${feedbackTags.map(tag => {
         const hasTag = Array.isArray(t.feedback) && t.feedback.includes(tag);
-        return `<button type="button" data-action="toggle-tag" data-id="${t.id}" data-tag="${tag}" class="text-xs px-3 py-1.5 rounded-full border transition-all ${hasTag ? 'bg-[#a3ff12]/20 border-[#a3ff12] text-[#a3ff12] font-semibold' : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}">${tag}</button>`;
+        return `<button type="button" data-action="toggle-tag" data-id="${t.id}" data-tag="${tag}" class="text-xs px-3 py-1.5 rounded-full border cursor-pointer transition-all ${hasTag ? 'bg-[#0a0a0a] border-[#0a0a0a] text-white font-semibold' : 'bg-white/70 border-black/15 text-[#0a0a0a]'}">${tag}</button>`;
       }).join('')}
         </div>
       </div>`;
     }
 
-    return `<a href="#/requests" class="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-[#a3ff12] transition-colors mb-6 group"><i data-lucide="arrow-left" class="w-4 h-4 group-hover:-translate-x-1 transition-transform"></i>Back to all requests</a>
+    return `<a href="#/requests" class="inline-flex items-center gap-2 text-sm font-medium text-[var(--ud-muted)] hover:text-[var(--ud-ink)] no-underline mb-6"><i data-lucide="arrow-left" class="w-4 h-4"></i>All campus requests</a>
     <div class="grid lg:grid-cols-3 gap-6">
       <div class="lg:col-span-2">
-        <div class="bg-card rounded-3xl p-6 md:p-8 border border-white/10 shadow-2xl">
-          <div class="flex flex-wrap gap-2.5 items-center mb-5">
-            <span class="font-mono text-xs text-[#a3ff12] bg-[#a3ff12]/10 border border-[#a3ff12]/25 px-2.5 py-1 rounded-md font-bold tracking-wider">${t.id}</span>
-            <span class="chip bg-white/10 text-gray-300 border border-white/10"><i data-lucide="${catIcon(t.category)}" class="w-3.5 h-3.5 text-[#a3ff12]"></i>${esc(t.category)}</span>
-            <span class="chip bg-[#a3ff12]/10 text-white border border-[#a3ff12]/30"><i data-lucide="building-2" class="w-3.5 h-3.5 text-[#a3ff12]"></i>${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</span>
+        <div class="ud-surface-card p-6 sm:p-8">
+          <div class="flex flex-wrap gap-2 items-center mb-4">
+            <span class="ud-pastel-badge" style="background:${badgeColor}"><i data-lucide="${catIcon(t.category)}" class="w-4 h-4"></i></span>
+            <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--ud-canvas)] border border-[var(--ud-line)]">${t.id}</span>
+            <span class="chip bg-[var(--ud-canvas)]">${esc(t.category)}</span>
             ${prioChip(t.priority)}
             <span id="ticket-sla" class="sla-pill ${sla.cls}"><i data-lucide="${sla.icon}" class="w-3 h-3"></i>${sla.text}</span>
             <span id="ticket-status-chip">${statusChip(t.status)}</span>
           </div>
-          <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold leading-tight text-white font-['Outfit']">${esc(t.title)}</h1>
-          <p class="text-gray-300 mt-4 leading-relaxed whitespace-pre-line text-base">${esc(t.description)}</p>
 
-          ${t.image ? `<div class="mt-6 pt-6 border-t border-white/10">
-            <div class="text-xs uppercase font-mono tracking-wider text-gray-400 mb-3 flex items-center gap-2">
-              <i data-lucide="image" class="w-4 h-4 text-[#a3ff12]"></i>Attached Photo Proof
-            </div>
-            <div class="relative group max-w-sm rounded-2xl overflow-hidden border border-white/15 bg-black/40 cursor-pointer shadow-xl" data-action="zoom-ticket" data-id="${t.id}" tabindex="0" role="button" aria-label="Enlarge image attachment">
+          <h1 class="text-2xl sm:text-4xl font-semibold tracking-[-0.035em] leading-tight">${esc(t.title)}</h1>
+          <p class="text-[var(--ud-muted)] mt-3 leading-relaxed whitespace-pre-line text-base">${esc(t.description)}</p>
+
+          ${t.image ? `<div class="mt-6 pt-5 border-t border-[var(--ud-line-soft)]">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-2.5">Attached Photo Proof</div>
+            <div class="relative group max-w-sm rounded-2xl overflow-hidden border border-[var(--ud-line)] cursor-pointer" data-action="zoom-ticket" data-id="${t.id}" tabindex="0" role="button" aria-label="Enlarge image attachment">
               <img src="${t.image}" alt="Attachment for ${t.id}" class="w-full h-48 object-cover transition duration-300 group-hover:scale-105">
-              <div class="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white font-semibold text-xs backdrop-blur-[2px]">
-                <i data-lucide="maximize-2" class="w-4 h-4 text-[#a3ff12]"></i>Click to enlarge
-              </div>
             </div>
           </div>` : ''}
 
-          <div class="grid sm:grid-cols-4 gap-4 mt-8 pt-6 border-t border-white/10 text-sm">
-            <div><div class="text-gray-400 text-xs font-mono uppercase mb-1">Department</div><div class="font-medium text-white flex items-center gap-1.5"><i data-lucide="building-2" class="w-4 h-4 text-[#a3ff12]"></i>${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</div></div>
-            <div><div class="text-gray-400 text-xs font-mono uppercase mb-1">Location</div><div class="font-medium text-white flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-[#a3ff12]"></i>${esc(t.location)}</div></div>
-            <div><div class="text-gray-400 text-xs font-mono uppercase mb-1">Reported by</div><div class="font-medium text-white">${esc(t.contactName)}${t.studentId ? ` <span class="text-xs text-gray-400 font-mono">(${esc(t.studentId)})</span>` : ''}</div></div>
-            <div><div class="text-gray-400 text-xs font-mono uppercase mb-1">Submitted</div><div class="font-medium text-white">${fmt(t.createdAt)}</div></div>
+          <div class="grid sm:grid-cols-4 gap-4 mt-7 pt-5 border-t border-[var(--ud-line-soft)] text-xs">
+            <div><div class="text-[var(--ud-muted)] uppercase mb-1">Department</div><div class="font-semibold">${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</div></div>
+            <div><div class="text-[var(--ud-muted)] uppercase mb-1">Location</div><div class="font-semibold">${esc(t.location)}</div></div>
+            <div><div class="text-[var(--ud-muted)] uppercase mb-1">Reporter</div><div class="font-semibold">${esc(t.contactName)}${t.studentId ? ` (${esc(t.studentId)})` : ''}</div></div>
+            <div><div class="text-[var(--ud-muted)] uppercase mb-1">Logged</div><div class="font-semibold">${fmt(t.createdAt)}</div></div>
           </div>
         </div>
 
         <!-- 3-Step Progression Stepper -->
-        <div id="ticket-stepper" class="bg-card rounded-3xl p-6 md:p-7 mt-6 border border-white/10"><div class="flex items-start">${[0, 1, 2].map(i => `<div class="flex-1 flex flex-col items-center text-center gap-2 relative">${i > 0 ? `<div class="absolute top-4 right-1/2 w-full h-0.5 ${i <= idx ? 'bg-[#a3ff12]' : 'bg-white/10'}"></div>` : ''}<div class="relative z-10 w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${i <= idx ? 'bg-[#a3ff12] text-[#0c0f0a] shadow-[0_0_16px_rgba(163,255,18,0.5)]' : 'bg-white/10 text-gray-400'}"><i data-lucide="${i <= idx ? 'check' : 'circle'}" class="w-4 h-4"></i></div><span class="text-xs font-semibold ${i <= idx ? 'text-white' : 'text-gray-400'}">${STATUSES[i]}</span></div>`).join('')}</div></div>
+        <div id="ticket-stepper" class="ud-surface-card p-6 mt-5">
+          <div class="flex items-start">${[0, 1, 2].map(i => `<div class="flex-1 flex flex-col items-center text-center gap-2 relative">${i > 0 ? `<div class="absolute top-4 right-1/2 w-full h-0.5 ${i <= idx ? 'bg-[#0a0a0a]' : 'bg-[var(--ud-line)]'}"></div>` : ''}<div class="relative z-10 w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${i <= idx ? 'bg-[#c5f135] text-[#0a0a0a] border border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] text-[var(--ud-muted)] border border-[var(--ud-line)]'}"><i data-lucide="${i <= idx ? 'check' : 'circle'}" class="w-3.5 h-3.5"></i></div><span class="text-xs font-semibold">${STATUSES[i]}</span></div>`).join('')}</div>
+        </div>
 
-        <!-- Staff Action Panel -->
         ${staffActions}
-
-        <!-- CSAT Rating Widget (if Resolved) -->
         ${csatHtml}
 
-        <!-- Interactive Discussion & Updates Thread -->
-        <div class="bg-card rounded-3xl p-6 md:p-8 mt-6 border border-white/10 shadow-xl">
-          <div class="flex items-center justify-between mb-6 pb-4 border-b border-white/10">
-            <div class="font-mono text-xs uppercase tracking-wider text-[#a3ff12] font-semibold flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-[#a3ff12] shadow-[0_0_8px_#a3ff12]"></span>// DIRECT CLARIFICATIONS &amp; UPDATES
-            </div>
-            <span id="comments-count" class="text-xs text-gray-400 font-mono">${comments.length} message${comments.length === 1 ? '' : 's'}</span>
+        <!-- Direct Discussion Thread -->
+        <div class="ud-surface-card p-6 sm:p-8 mt-5">
+          <div class="flex items-center justify-between mb-5 pb-3 border-b border-[var(--ud-line-soft)]">
+            <span class="font-semibold text-base">Clarifications &amp; updates</span>
+            <span id="comments-count" class="text-xs text-[var(--ud-muted)] font-mono">${comments.length} message${comments.length === 1 ? '' : 's'}</span>
           </div>
 
-          <!-- Message list -->
-          <div id="comments-list" class="space-y-4 mb-6">
+          <div id="comments-list" class="space-y-3 mb-5">
             ${comments.length ? comments.map(c => `
-              <div class="rounded-2xl p-4 border ${c.role === 'staff' ? 'bg-[#152011]/80 border-[#a3ff12]/30 text-white ml-3 sm:ml-6' : 'bg-white/[0.04] border-white/10 text-gray-200 mr-3 sm:mr-6'}">
-                <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="rounded-2xl p-4 border ${c.role === 'staff' ? 'bg-[#c5f135]/35 border-black/15 ml-4' : 'bg-[var(--ud-canvas)] border-[var(--ud-line-soft)] mr-4'}">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
                   <div class="flex items-center gap-2">
-                    <span class="font-bold text-sm text-white">${esc(c.author)}</span>
-                    <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${c.role === 'staff' ? 'bg-[#a3ff12] text-[#0c0f0a] font-bold' : 'bg-white/10 text-gray-400'}">${c.role === 'staff' ? 'Staff' : 'Student'}</span>
+                    <span class="font-semibold text-xs">${esc(c.author)}</span>
+                    <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${c.role === 'staff' ? 'bg-[#0a0a0a] text-white' : 'bg-white border border-black/10 text-[#0a0a0a]'}">${c.role === 'staff' ? 'Staff' : 'Student'}</span>
                   </div>
-                  <span class="text-[11px] text-gray-400 font-mono">${timeAgo(c.at)}</span>
+                  <span class="text-[11px] text-[var(--ud-muted)] font-mono">${timeAgo(c.at)}</span>
                 </div>
                 <p class="text-sm leading-relaxed">${esc(c.text)}</p>
               </div>
-            `).join('') : `<p class="comments-empty text-sm text-gray-400 italic py-2">No discussion notes yet. Need to provide more details or ask the technician? Post a message below.</p>`}
+            `).join('') : `<p class="comments-empty text-sm text-[var(--ud-muted)] py-2">No notes yet. Add room access details or ask for an ETA below.</p>`}
           </div>
 
-          <!-- Add comment input -->
-          <form id="comment-form" data-submit="comment-submit" data-id="${t.id}" class="space-y-3 pt-2 border-t border-white/5">
-            <div class="flex gap-3">
-              <input id="c-author" class="field !w-36 sm:!w-48 !py-3 text-sm shrink-0" placeholder="Your name" value="${esc(localStorage.getItem('unidesk_name') || (isStaff() ? 'Campus Staff' : ''))}">
-              <input id="c-text" class="field !py-3 text-sm flex-1" placeholder="Write a note, question, or location detail..." required>
-              <button type="submit" class="btn-primary !py-3 !px-5 text-sm shrink-0 font-bold"><i data-lucide="send" class="w-4 h-4"></i><span class="hidden sm:inline">Post</span></button>
-            </div>
+          <form id="comment-form" data-submit="comment-submit" data-id="${t.id}" class="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <input id="c-author" class="field sm:!w-44 !py-2.5 text-sm shrink-0" placeholder="Your name" value="${esc(localStorage.getItem('unidesk_name') || (isStaff() ? 'Campus Staff' : ''))}">
+            <input id="c-text" class="field !py-2.5 text-sm flex-1" placeholder="Write an update or question..." required>
+            <button type="submit" class="btn-primary !py-2.5 !px-5 text-sm shrink-0">Post</button>
           </form>
         </div>
-
       </div>
 
-      <!-- Right Column Details & Activity Sidebar -->
-      <aside class="space-y-6">
-        <div class="bg-card rounded-3xl p-6 border border-white/10">
-          <div class="font-mono text-xs uppercase tracking-wider text-gray-400 mb-2">// ASSIGNED TECHNICIAN</div>
+      <aside class="space-y-4">
+        <div class="ud-surface-card p-6">
+          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-3">Assigned Technician</div>
           <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-full bg-[#a3ff12]/15 border border-[#a3ff12]/30 flex items-center justify-center text-[#a3ff12] font-bold">
-              <i data-lucide="user-check" class="w-5 h-5"></i>
-            </div>
+            <span class="ud-pastel-badge bg-[#bce6fb]"><i data-lucide="user-check" class="w-4 h-4"></i></span>
             <div>
-              <div id="ticket-assignee" class="font-bold text-white text-sm">${esc(t.assignee || 'Unassigned')}</div>
-              <div class="text-xs text-gray-400 font-mono mt-0.5">${esc(t.department || 'Campus Facilities')}</div>
+              <div id="ticket-assignee" class="font-semibold text-sm">${esc(t.assignee || 'Unassigned')}</div>
+              <div class="text-xs text-[var(--ud-muted)]">${esc(t.department || 'Campus Operations')}</div>
             </div>
           </div>
         </div>
 
-        <div class="bg-card rounded-3xl p-6 border border-white/10">
-          <div class="font-bold text-base text-white mb-1">Affected by this too?</div>
-          <p class="text-sm text-gray-400 mb-4 leading-relaxed">Let staff know more students are impacted to elevate priority.</p>
-          <button type="button" data-action="upvote" data-id="${t.id}" class="btn-ghost w-full justify-center !py-3 hover:border-[#a3ff12] transition-transform duration-150"><i data-lucide="thumbs-up" class="w-4 h-4 text-[#a3ff12]"></i>+1 Affected · ${t.upvotes}</button>
+        <div class="rounded-3xl bg-[#bce6fb] text-[#0a0a0a] p-6">
+          <div class="font-semibold text-base mb-1">Impacted by this issue?</div>
+          <p class="text-xs text-[#0a0a0a]/75 mb-4 leading-relaxed">Signal campus-wide impact so technicians prioritize it faster.</p>
+          <button type="button" data-action="upvote" data-id="${t.id}" class="w-full py-2.5 px-4 rounded-full bg-[#0a0a0a] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors"><i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i>+1 Affected &middot; ${t.upvotes}</button>
         </div>
 
-        <div class="bg-card rounded-3xl p-6 border border-white/10">
-          <div class="font-bold text-base text-white mb-4 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-[#a3ff12]">
-            <span class="w-1.5 h-1.5 rounded-full bg-[#a3ff12]"></span>// Activity Log
-          </div>
-          <ol id="ticket-timeline" class="space-y-5 relative">
-            ${[...t.timeline].reverse().map(e => `<li class="pl-6 relative"><span class="absolute left-0 top-1.5 w-2.5 h-2.5 rounded-full bg-[#a3ff12] shadow-[0_0_10px_#a3ff12]"></span><div class="flex items-center gap-2 text-sm font-semibold text-white">${e.status}<span class="text-xs text-gray-400 font-normal font-mono">${fmt(e.at)}</span></div><p class="text-sm text-gray-400 mt-1 leading-relaxed">${esc(e.note || '')}</p></li>`).join('')}
+        <div class="ud-surface-card p-6">
+          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-4">Activity Loop</div>
+          <ol id="ticket-timeline" class="space-y-4 relative">
+            ${[...t.timeline].reverse().map(e => `<li class="pl-5 relative"><span class="absolute left-0 top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${e.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(e.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(e.note || '')}</p></li>`).join('')}
           </ol>
         </div>
       </aside>
     </div>`;
   }
 
+  /* ---------- PAGE 5: KNOWLEDGE BASE (#/help) — Split 1/4 Feature Cards ---------- */
   function pageHelp() {
-    const tabs = Object.keys(FAQ);
-    return `${heading('Knowledge base', 'Quick answers before you raise a request.', '', 'CAMPUS HELP')}
-    <div class="flex gap-2.5 overflow-x-auto pb-2 mb-6">${tabs.map(t => `<button type="button" data-action="set-faq" data-cat="${t}" class="shrink-0 rounded-full px-5 py-2.5 text-sm font-bold transition-all ${ui.faqCat === t ? 'bg-[#a3ff12] text-[#0c0f0a] shadow-[0_4px_20px_rgba(163,255,18,0.35)]' : 'bg-white/[0.04] border border-white/10 text-gray-300 hover:text-white hover:border-[#a3ff12]/30'}">${t}</button>`).join('')}</div>
-    <div class="grid gap-3.5 max-w-3xl">${FAQ[ui.faqCat].map(([q, a]) => `<details class="bg-card rounded-2xl p-5 md:p-6 border border-white/10 hover:border-[#a3ff12]/40 transition group"><summary class="flex items-center justify-between gap-4 font-bold text-white text-base md:text-lg cursor-pointer">${q}<i data-lucide="chevron-down" class="chev w-5 h-5 text-[#a3ff12] shrink-0 transition-transform"></i></summary><p class="text-gray-400 mt-3.5 leading-relaxed text-sm md:text-base border-t border-white/5 pt-3">${a}</p></details>`).join('')}</div>
-    <div class="bg-card rounded-3xl p-6 sm:p-8 mt-10 max-w-3xl flex flex-wrap items-center justify-between gap-6 border border-white/10 shadow-xl"><div><div class="font-bold text-xl text-white">Did not find your answer?</div><p class="text-sm text-gray-400 mt-1">Raise a request and our dedicated team will resolve it.</p></div><a href="#/report" class="btn-primary"><i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>Report an issue</a></div>`;
-  }
+    const cats = Object.keys(FAQ);
+    const frameColors = ['#9ac3d6', '#c5f135', '#a4bba3', '#f0be78'];
+    const catIcons = { 'IT & Wi-Fi': 'wifi', 'Facilities': 'wrench', 'Hostel & Mess': 'bed-double', 'General': 'sparkles' };
 
-  function pageDirectory() {
-    return `${heading('Directory & emergency', 'Find the right office or call for urgent help.', '', 'CAMPUS CONTACTS')}
-    <div class="rounded-3xl bg-red-950/25 border border-red-500/30 p-6 sm:p-8 mb-8 backdrop-blur-xl relative overflow-hidden shadow-2xl">
-      <div class="font-bold text-red-300 flex items-center gap-2 mb-4 font-mono text-xs uppercase tracking-wider"><span class="w-2 h-2 rounded-full bg-red-500 animate-ping"></span><i data-lucide="siren" class="w-4 h-4"></i>Immediate Emergency Numbers</div>
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">${EMERGENCY.map(e => `<a href="tel:${e.phone.replace(/\s/g, '')}" class="bg-[#0e130c]/80 rounded-2xl p-5 border border-red-500/20 hover:border-red-400 hover:shadow-[0_8px_24px_rgba(239,68,68,0.25)] transition group"><div class="text-xs text-gray-400 font-medium">${e.name}</div><div class="font-mono font-extrabold text-lg sm:text-xl mt-1 text-white group-hover:text-red-300 transition-colors">${e.phone}</div></a>`).join('')}</div></div>
-    <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-5">${CONTACTS.map(c => `<div class="bg-card rounded-3xl p-6 md:p-7 border border-white/10 hover:border-[#a3ff12]/40 hover:-translate-y-1 hover:shadow-[0_16px_40px_rgba(0,0,0,0.4)] transition-all group">
-      <span class="w-12 h-12 rounded-2xl bg-[#a3ff12]/15 border border-[#a3ff12]/30 flex items-center justify-center mb-5 text-[#a3ff12] group-hover:scale-110 transition-transform"><i data-lucide="${c.icon}" class="w-6 h-6"></i></span>
-      <div class="font-bold text-xl text-white">${c.name}</div>
-      <div class="text-sm text-gray-400 mt-2 flex items-center gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-[#a3ff12]"></i>${c.place}</div>
-      <div class="text-sm text-gray-400 mt-1.5 flex items-center gap-2"><i data-lucide="clock" class="w-4 h-4 text-gray-400"></i>${c.hours}</div>
-      <a href="tel:${c.phone.replace(/\s/g, '')}" class="btn-ghost mt-6 !py-2.5 text-sm w-full justify-center group-hover:border-[#a3ff12]"><i data-lucide="phone" class="w-4 h-4 text-[#a3ff12]"></i>${c.phone}</a></div>`).join('')}</div>`;
-  }
-
-  function pageStaff() {
-    if (!isStaff()) {
-      return `<div class="max-w-md mx-auto bg-card rounded-3xl p-8 sm:p-10 border border-white/10 backdrop-blur-xl shadow-2xl my-8 text-center">
-        <span class="w-14 h-14 rounded-2xl bg-[#a3ff12]/15 border border-[#a3ff12]/30 flex items-center justify-center mb-5 mx-auto text-[#a3ff12] shadow-[0_0_24px_rgba(163,255,18,0.25)]"><i data-lucide="lock-keyhole" class="w-7 h-7"></i></span>
-        <div class="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#a3ff12] mb-2 font-semibold">// RESTRICTED</div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Staff Portal</h1>
-        <p class="text-gray-400 mt-1 mb-6 text-sm">Enter the staff PIN to manage tickets and updates. <span class="text-[#a1a89c] font-mono">(Demo PIN: 1234)</span></p>
-        <form id="staff-login-form" data-submit="staff-login-submit" class="space-y-4">
-          <input id="pin" type="password" inputmode="numeric" aria-describedby="pin-err" class="field text-center tracking-widest text-lg font-mono" placeholder="••••" autocomplete="off">
-          <p id="pin-err" role="alert" aria-live="polite" class="hidden text-red-400 text-sm font-medium">Incorrect PIN.</p>
-          <button type="submit" class="btn-primary w-full !py-3.5 font-bold">Sign In</button>
-        </form></div>`;
-    }
-    const c = counts();
-    const max = Math.max(1, ...CATEGORIES.map(k => tickets.filter(t => t.category === k.name).length));
-    const resolvedT = tickets.filter(t => t.status === 'Resolved');
-    const avgMins = resolvedT.length ? Math.round(resolvedT.reduce((s, t) => s + (new Date(t.timeline[t.timeline.length - 1].at) - new Date(t.createdAt)), 0) / resolvedT.length / 60000) : 0;
-
-    // CSAT calculation
-    const ratedT = tickets.filter(t => typeof t.rating === 'number' && t.rating > 0);
-    const avgCsat = ratedT.length ? (ratedT.reduce((acc, t) => acc + t.rating, 0) / ratedT.length).toFixed(1) : '5.0';
-
-    const stat = (l, v, cl) => `<div class="bg-card rounded-3xl p-6 border border-white/10 hover:border-[#a3ff12]/30 transition"><div class="text-xs uppercase tracking-wider text-gray-400 font-mono">${l}</div><div class="text-3xl sm:text-4xl font-extrabold mt-2 font-['Outfit'] ${cl}">${v}</div></div>`;
-    const queue = tickets.filter(t => ui.staffFilter === 'ALL' || t.status === ui.staffFilter).sort((a, b) => ({ Urgent: 0, High: 1, Medium: 2, Low: 3 }[a.priority]) - ({ Urgent: 0, High: 1, Medium: 2, Low: 3 }[b.priority]));
-
-    return `${heading('Staff dashboard', 'Manage the queue, assign technicians, and track resolution metrics.', `<div class="flex gap-2.5 flex-wrap"><button type="button" data-action="export-csv" class="btn-ghost !py-2.5 !px-4 text-sm"><i data-lucide="download" class="w-4 h-4 text-[#a3ff12]"></i>Export CSV</button><button type="button" data-action="staff-logout" class="btn-ghost !py-2.5 !px-4 text-sm"><i data-lucide="log-out" class="w-4 h-4 text-gray-400"></i>Sign out</button></div>`, 'MANAGEMENT')}
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-      ${stat('Needs action (Open)', c.open, 'text-amber-300')}
-      ${stat('In progress', c.prog, 'text-[#a3ff12]')}
-      ${stat('Resolved', c.done, 'text-emerald-300')}
-      ${stat('Avg. resolution', avgMins >= 60 ? Math.round(avgMins / 60) + 'h' : avgMins + 'm', 'text-white')}
-      ${stat('Student CSAT', `${avgCsat} ★`, 'text-amber-300')}
-    </div>
-    <div class="grid lg:grid-cols-3 gap-6 mt-6">
-      <div class="bg-card rounded-3xl p-6 border border-white/10">
-        <div class="font-bold text-lg text-white mb-5 flex items-center justify-between"><span>By Category</span><span class="text-xs font-mono text-[#a3ff12]">// TOTAL</span></div>
-        <div class="space-y-4">${CATEGORIES.map(k => { const n = tickets.filter(t => t.category === k.name).length; return `<div><div class="flex justify-between text-sm mb-1.5"><span class="text-gray-300">${k.name}</span><span class="font-bold text-white font-mono">${n}</span></div><div class="h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-2 rounded-full bg-[#a3ff12] shadow-[0_0_8px_rgba(163,255,18,0.6)]" style="width:${(n / max) * 100}%"></div></div></div>`; }).join('')}</div>
+    return `<div>
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <p class="ud-handwritten text-2xl text-[var(--ud-muted)] mb-1">campus knowledge base</p>
+        <h1 class="text-3xl sm:text-5xl font-semibold tracking-[-0.042em] leading-[1.06]">Everything around<br>your campus, answered</h1>
       </div>
-      <div class="lg:col-span-2">
-        <div class="flex gap-2.5 overflow-x-auto pb-2 mb-4">${['ALL', ...STATUSES].map(s => `<button type="button" data-action="set-staff-filter" data-status="${s}" class="shrink-0 rounded-full px-5 py-2 text-sm font-bold transition-all ${ui.staffFilter === s ? 'bg-[#a3ff12] text-[#0c0f0a] shadow-[0_4px_20px_rgba(163,255,18,0.35)]' : 'bg-white/[0.04] border border-white/10 text-gray-300 hover:text-white'}">${s === 'ALL' ? 'All' : s}</button>`).join('')}</div>
-        <div class="grid gap-3.5">${queue.map(t => {
-      const sla = getSlaInfo(t);
-      return `<div class="bg-card rounded-2xl p-5 border border-white/10 hover:border-[#a3ff12]/40 transition flex flex-col gap-3.5">
-            <div class="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
-              <a href="#/ticket/${t.id}" class="min-w-0 flex-1 group">
-                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
-                  <span class="font-mono text-xs text-[#a3ff12] bg-[#a3ff12]/10 border border-[#a3ff12]/25 px-2 py-0.5 rounded font-bold">${t.id}</span>
-                  ${prioChip(t.priority)}
-                  <span class="sla-pill ${sla.cls}"><i data-lucide="${sla.icon}" class="w-3 h-3"></i>${sla.text}</span>
-                  ${t.rating ? `<span class="text-xs text-amber-300 font-bold">★ ${t.rating}.0</span>` : ''}
-                </div>
-                <div class="font-bold text-white group-hover:text-[#a3ff12] transition-colors truncate">${esc(t.title)}</div>
-                <div class="text-xs text-gray-400 mt-1 truncate">${esc(t.location)} · ${esc(t.contactName)}</div>
-              </a>
-              <div class="flex flex-col sm:flex-row gap-2 shrink-0">
-                <select class="field !w-full sm:!w-44 !py-2 text-xs" data-change="assign-ticket" data-id="${t.id}" title="Assign Technician">
-                  ${TECHNICIANS.map(tech => `<option value="${tech}" ${t.assignee === tech ? 'selected' : ''}>${tech.split(' ')[0]}</option>`).join('')}
-                </select>
-                <select class="field !w-full sm:!w-36 !py-2 text-xs" data-change="set-ticket-status" data-id="${t.id}">
-                  ${STATUSES.map(s => `<option ${t.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-                </select>
+
+      <div class="space-y-6">
+        ${cats.map((catName, idx) => `
+          <div class="ud-split-feature">
+            <div class="p-7 sm:p-10 flex flex-col justify-between">
+              <div>
+                <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">${idx + 1}/${cats.length}</span>
+                <h2 class="text-2xl sm:text-3xl font-semibold tracking-[-0.03em] mt-2">${esc(catName)}</h2>
+                <p class="text-sm text-[var(--ud-muted)] mt-2">Instant self-service guidance before opening a campus ticket.</p>
               </div>
+              <ul class="ud-sq-list mt-6">
+                ${FAQ[catName].map(([q]) => `<li><span class="ud-sq-bullet"></span><span>${esc(q)}</span></li>`).join('')}
+              </ul>
             </div>
-          </div>`;
-    }).join('') || '<div class="bg-card rounded-3xl p-10 text-center text-gray-400 border border-white/10">No tickets in this view.</div>'}</div>
+            <div class="p-6 sm:p-9 flex flex-col justify-center gap-3.5" style="background:${frameColors[idx % frameColors.length]}">
+              ${FAQ[catName].map(([q, a]) => `
+                <details class="bg-white text-[#0a0a0a] rounded-2xl p-5 shadow-sm group" open>
+                  <summary class="flex items-center justify-between gap-3 font-semibold text-sm sm:text-base cursor-pointer">
+                    <span class="flex items-center gap-2.5"><i data-lucide="${catIcons[catName] || 'circle-help'}" class="w-4 h-4 shrink-0"></i>${esc(q)}</span>
+                    <i data-lucide="chevron-down" class="chev w-4 h-4 shrink-0 transition-transform"></i>
+                  </summary>
+                  <p class="text-xs sm:text-sm text-[#4a4a48] mt-3 pt-3 border-t border-black/10 leading-relaxed">${esc(a)}</p>
+                </details>
+              `).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <!-- Two-Tone Bottom Help Action Card -->
+      <div class="max-w-3xl mx-auto mt-12">
+        <div class="grid sm:grid-cols-2 rounded-2xl overflow-hidden border border-black/10">
+          <div class="bg-[#c5f135] text-[#0a0a0a] p-7 flex flex-col justify-between min-h-[170px]">
+            <div class="font-semibold text-sm">Still need a technician?</div>
+            <div class="text-4xl font-bold tracking-[-0.04em]">2h <span class="text-sm font-semibold">/ urgent SLA</span></div>
+          </div>
+          <div class="bg-[var(--ud-surface)] p-7 flex flex-col justify-center">
+            <div class="font-semibold text-base mb-2">Direct department routing</div>
+            <p class="text-xs text-[var(--ud-muted)] leading-relaxed">Submit a ticket with room location and photo proof and track every step live.</p>
+          </div>
+        </div>
+        <a href="#/report" class="mt-2 w-full rounded-xl bg-[#0a0a0a] text-white px-5 py-3.5 text-xs font-semibold flex items-center justify-between no-underline hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors">
+          <span>Open a campus support request now</span>
+          <span>&#8599;</span>
+        </a>
       </div>
     </div>`;
   }
 
-  /* ============ PAGE: LOGIN & SUPABASE CLOUD MANAGEMENT ============ */
-  const SQL_SCHEMA_SNIPPET = `-- Unidesk Campus Helpdesk: Supabase SQL Table Schema & RLS Policies
-CREATE TABLE IF NOT EXISTS public.tickets (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  category TEXT NOT NULL,
-  department TEXT,
-  priority TEXT NOT NULL DEFAULT 'Medium',
-  location TEXT NOT NULL,
-  contact_name TEXT,
-  description TEXT NOT NULL,
-  upvotes INTEGER DEFAULT 0,
-  status TEXT NOT NULL DEFAULT 'Open',
-  created_at TIMESTAMPTZ DEFAULT now(),
-  timeline JSONB DEFAULT '[]'::jsonb,
-  assignee TEXT DEFAULT 'Unassigned',
-  comments JSONB DEFAULT '[]'::jsonb,
-  rating INTEGER,
-  feedback JSONB,
-  image TEXT
-);
+  /* ---------- PAGE 6: DIRECTORY & EMERGENCY (#/directory) ---------- */
+  function pageDirectory() {
+    const pastelCycle = ['#bce6fb', '#a4bba3', '#c5f135', '#f0be78', '#fa875a', '#dff458'];
+    return `${heading('Directory & emergency', 'Direct campus helplines, control rooms, and 24/7 emergency response.', '', '24/7 campus lines')}
 
--- Enable Row Level Security and allow public read/write
-ALTER TABLE public.tickets ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Public access for tickets" ON public.tickets;
-CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true) WITH CHECK (true);`;
+    <!-- High-Contrast Coral Emergency Crosshair Block -->
+    <div class="rounded-3xl bg-[#fa875a] text-[#0a0a0a] p-6 sm:p-8 mb-10">
+      <div class="flex items-center justify-between mb-5">
+        <span class="font-semibold text-sm uppercase tracking-wider flex items-center gap-2"><span class="w-2 h-2 bg-[#0a0a0a] inline-block"></span>Immediate 24/7 Emergency Lines</span>
+        <span class="ud-handwritten text-xl">tap to dial immediately</span>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        ${EMERGENCY.map(e => `<a href="tel:${e.phone.replace(/\s/g, '')}" class="bg-white text-[#0a0a0a] rounded-2xl p-5 no-underline hover:-translate-y-0.5 transition shadow-sm flex flex-col justify-between min-h-[116px]">
+          <div class="text-xs font-medium text-[#575754]">${esc(e.name)}</div>
+          <div class="text-2xl sm:text-3xl font-semibold tracking-[-0.04em] mt-3">${esc(e.phone)}</div>
+        </a>`).join('')}
+      </div>
+    </div>
 
-  const GOOGLE_ICON_SVG = `<svg class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <!-- Checkerboard-Style Department Cards -->
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      ${CONTACTS.map((c, i) => `<div class="ud-surface-card p-6 flex flex-col justify-between min-h-[210px]">
+        <div>
+          <span class="ud-pastel-badge mb-4" style="background:${pastelCycle[i % pastelCycle.length]}">
+            <i data-lucide="${c.icon}" class="w-4 h-4"></i>
+          </span>
+          <div class="font-semibold text-lg tracking-tight">${esc(c.name)}</div>
+          <div class="text-xs text-[var(--ud-muted)] mt-1">${esc(c.place)} &middot; ${esc(c.hours)}</div>
+        </div>
+        <div class="pt-5 mt-5 border-t border-[var(--ud-line-soft)] flex items-center justify-between">
+          <span class="text-xl font-semibold tracking-[-0.03em]">${esc(c.phone)}</span>
+          <a href="tel:${c.phone.replace(/\s/g, '')}" class="w-9 h-9 rounded-full bg-[#0a0a0a] text-white flex items-center justify-center hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors" aria-label="Call ${esc(c.name)}">
+            <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+          </a>
+        </div>
+      </div>`).join('')}
+    </div>`;
+  }
+
+  /* ---------- PAGE 8: STAFF PORTAL (#/staff) ---------- */
+  function pageStaff() {
+    if (!isStaff()) {
+      return `<div class="max-w-xl mx-auto my-8">
+        <div class="ud-pinned-cta-card !max-w-none">
+          <div class="ud-pinned-cta-grid">
+            <span class="ud-pin tl"></span>
+            <span class="ud-pin tr"></span>
+            <span class="ud-pin bl"></span>
+            <span class="ud-pin br"></span>
+
+            <h1 class="ud-pinned-cta-title">Staff portal access</h1>
+            <p class="ud-handwritten text-2xl mt-2 text-[#4a4a48]">Enter your 4-digit operations PIN (Demo PIN: 1234)</p>
+
+            <form id="staff-login-form" data-submit="staff-login-submit" class="max-w-xs mx-auto mt-7 space-y-4">
+              <input id="pin" type="password" inputmode="numeric" aria-describedby="pin-err" class="field text-center tracking-[0.35em] text-lg font-mono !bg-[#efefed] !text-[#0a0a0a]" placeholder="••••" autocomplete="off">
+              <p id="pin-err" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-semibold">Incorrect PIN.</p>
+              <div class="flex justify-center pt-1">
+                ${loopSubmit('Unlock dashboard')}
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    const c = counts();
+    const max = Math.max(1, ...CATEGORIES.map(k => tickets.filter(t => t.category === k.name).length));
+    const resolvedT = tickets.filter(t => t.status === 'Resolved');
+    const avgMins = resolvedT.length ? Math.round(resolvedT.reduce((s, t) => s + (new Date(t.timeline[t.timeline.length - 1].at) - new Date(t.createdAt)), 0) / resolvedT.length / 60000) : 0;
+    const ratedT = tickets.filter(t => typeof t.rating === 'number' && t.rating > 0);
+    const avgCsat = ratedT.length ? (ratedT.reduce((acc, t) => acc + t.rating, 0) / ratedT.length).toFixed(1) : '5.0';
+    const resolvedPct = c.total ? Math.round((c.done / c.total) * 100) : 0;
+    const gaugeOffset = 251.2 - (251.2 * resolvedPct) / 100;
+    const queue = tickets.filter(t => ui.staffFilter === 'ALL' || t.status === ui.staffFilter).sort((a, b) => ({ Urgent: 0, High: 1, Medium: 2, Low: 3 }[a.priority]) - ({ Urgent: 0, High: 1, Medium: 2, Low: 3 }[b.priority]));
+
+    return `${heading('Operations & dispatch', 'Assign technicians, monitor SLA health, and close campus tickets.', `<div class="flex gap-2 flex-wrap"><button type="button" data-action="export-csv" class="btn-ghost"><i data-lucide="download" class="w-4 h-4"></i>Export CSV</button><button type="button" data-action="staff-logout" class="btn-ghost"><i data-lucide="log-out" class="w-4 h-4"></i>Sign out</button></div>`, 'campus command')}
+
+    <!-- Split Feature Analytics Card + Live Tumbling SLA Clock -->
+    <div class="grid lg:grid-cols-12 gap-5 mb-8">
+      <div class="lg:col-span-8 ud-split-feature">
+        <div class="p-7 flex flex-col justify-between">
+          <div>
+            <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">live metrics</span>
+            <h2 class="text-2xl font-semibold tracking-tight mt-1">Know where campus stands</h2>
+          </div>
+          <ul class="ud-sq-list mt-5 text-sm">
+            <li><span class="ud-sq-bullet"></span><span>Needs action (Open): <strong>${c.open}</strong></span></li>
+            <li><span class="ud-sq-bullet"></span><span>In progress: <strong>${c.prog}</strong></span></li>
+            <li><span class="ud-sq-bullet"></span><span>Avg. turnaround: <strong>${avgMins >= 60 ? Math.round(avgMins / 60) + 'h' : avgMins + 'm'}</strong></span></li>
+            <li><span class="ud-sq-bullet"></span><span>Student CSAT: <strong>${avgCsat} ★</strong></span></li>
+          </ul>
+        </div>
+        <div class="bg-[#9ac3d6] p-6 flex items-center justify-center">
+          <div class="bg-white text-[#0a0a0a] rounded-2xl p-6 w-full text-center shadow-sm">
+            <div class="text-xs text-[#575754] font-medium mb-2">Resolution progress</div>
+            <svg viewBox="0 0 180 102" class="w-44 h-24 mx-auto" aria-hidden="true">
+              <path d="M 12 90 A 78 78 0 0 1 168 90" fill="none" stroke="#e5e5e2" stroke-width="18" stroke-linecap="round"/>
+              <path d="M 12 90 A 78 78 0 0 1 168 90" fill="none" stroke="#c5f135" stroke-width="18" stroke-linecap="round" stroke-dasharray="251.2" stroke-dashoffset="${gaugeOffset}"/>
+            </svg>
+            <div class="text-3xl font-bold tracking-[-0.04em] -mt-3">${resolvedPct}%</div>
+            <div class="text-[11px] text-[#575754] mt-1">${c.done} of ${c.total} resolved</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-4 rounded-3xl bg-[#c5f135] text-[#0a0a0a] p-6 flex flex-col items-center justify-between">
+        <div class="w-full flex items-center justify-between">
+          <span class="font-semibold text-sm">Live SLA Clock</span>
+          <span class="ud-handwritten text-lg">click to shake</span>
+        </div>
+        <canvas id="ud-sla-clock" class="ud-clock-canvas cursor-pointer my-2" aria-label="Live SLA clock"></canvas>
+      </div>
+    </div>
+
+    <div class="grid lg:grid-cols-3 gap-6">
+      <div class="ud-surface-card p-6">
+        <div class="font-semibold text-base mb-5">Volume by category</div>
+        <div class="space-y-4">${CATEGORIES.map(k => { const n = tickets.filter(t => t.category === k.name).length; return `<div><div class="flex justify-between text-xs font-medium mb-1.5"><span>${k.name}</span><span class="font-mono font-semibold">${n}</span></div><div class="h-2 rounded-full bg-[var(--ud-canvas)] overflow-hidden"><div class="h-2 rounded-full" style="width:${(n / max) * 100}%;background:${CAT_PASTEL[k.name] || '#c5f135'}"></div></div></div>`; }).join('')}</div>
+      </div>
+
+      <div class="lg:col-span-2">
+        <div class="flex gap-2 overflow-x-auto pb-2 mb-4">${['ALL', ...STATUSES].map(s => `<button type="button" data-action="set-staff-filter" data-status="${s}" class="shrink-0 rounded-full px-4 py-2 text-xs font-semibold cursor-pointer transition-all ${ui.staffFilter === s ? 'bg-[#0a0a0a] text-white border border-[#0a0a0a]' : 'bg-[var(--ud-surface)] border border-[var(--ud-line)] text-[var(--ud-ink)]'}">${s === 'ALL' ? 'All tickets' : s}</button>`).join('')}</div>
+        <div class="grid gap-3">${queue.map(t => {
+      const sla = getSlaInfo(t);
+      return `<div class="ud-surface-card p-5 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+            <a href="#/ticket/${t.id}" class="min-w-0 flex-1 no-underline text-[var(--ud-ink)] group">
+              <div class="flex items-center gap-2 mb-1 flex-wrap">
+                <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--ud-canvas)] border border-[var(--ud-line)]">${t.id}</span>
+                ${prioChip(t.priority)}
+                <span class="sla-pill ${sla.cls}"><i data-lucide="${sla.icon}" class="w-3 h-3"></i>${sla.text}</span>
+                ${t.rating ? `<span class="text-xs font-semibold">★ ${t.rating}.0</span>` : ''}
+              </div>
+              <div class="font-semibold text-base group-hover:underline truncate">${esc(t.title)}</div>
+              <div class="text-xs text-[var(--ud-muted)] mt-0.5 truncate">${esc(t.location)} &middot; ${esc(t.contactName)}</div>
+            </a>
+            <div class="flex flex-col sm:flex-row gap-2 shrink-0">
+              <select class="field !w-full sm:!w-44 !py-2 text-xs" data-change="assign-ticket" data-id="${t.id}" title="Assign Technician">
+                ${TECHNICIANS.map(tech => `<option value="${tech}" ${t.assignee === tech ? 'selected' : ''}>${tech.split(' ')[0]}</option>`).join('')}
+              </select>
+              <select class="field !w-full sm:!w-36 !py-2 text-xs" data-change="set-ticket-status" data-id="${t.id}">
+                ${STATUSES.map(s => `<option ${t.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </div>
+          </div>`;
+    }).join('') || '<div class="ud-surface-card p-10 text-center text-[var(--ud-muted)]">No tickets in this queue.</div>'}</div>
+      </div>
+    </div>`;
+  }
+
+  /* ============ PAGE 7: LOGIN & ACCOUNT (#/login) — Two-Tone Split Card ============ */
+  const GOOGLE_ICON_SVG = `<svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
     <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
     <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
   </svg>`;
 
-  function renderSignInForm(isSupa) {
+  function renderSignInForm() {
     const defaultEmail = ui.authRole === 'staff' ? 'staff@unidesk.edu' : 'student@campus.edu';
     return `
-      <!-- Google Sign In Button -->
       <button type="button" data-action="google-login"
-        class="w-full py-3.5 px-5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-[#a3ff12]/40 text-white font-semibold transition-all flex items-center justify-center gap-3 shadow-[0_4px_20px_rgba(0,0,0,0.3)] hover:shadow-[0_8px_30px_rgba(163,255,18,0.15)] group focus:outline-none focus:ring-2 focus:ring-[#a3ff12] cursor-pointer">
+        class="w-full py-3 px-4 rounded-full bg-[var(--ud-canvas)] hover:bg-[#c5f135] border border-[var(--ud-line)] text-[var(--ud-ink)] text-sm font-semibold transition-colors flex items-center justify-center gap-2.5 cursor-pointer">
         ${GOOGLE_ICON_SVG}
-        <span class="group-hover:text-white transition-colors">Continue with Google</span>
+        <span>Continue with Google</span>
       </button>
 
-      <div class="text-center mt-2.5">
-        <button type="button" data-action="open-google-modal" class="text-[11px] font-mono text-gray-400 hover:text-[#a3ff12] transition-colors inline-flex items-center gap-1.5 cursor-pointer">
+      <div class="text-center mt-2">
+        <button type="button" data-action="open-google-modal" class="text-[11px] font-mono text-[var(--ud-muted)] hover:underline inline-flex items-center gap-1 cursor-pointer bg-transparent border-none">
           <i data-lucide="settings" class="w-3 h-3"></i>
-          <span>Backend OAuth Setup &amp; Callback URI</span>
+          <span>OAuth Callback Setup</span>
         </button>
       </div>
 
-      <div class="relative flex items-center justify-center my-6">
-        <div class="border-t border-white/10 w-full"></div>
-        <span class="bg-[#10160e] px-3 text-xs uppercase font-mono text-gray-400 absolute">or sign in with email</span>
-      </div>
+      <div class="my-5 border-t border-[var(--ud-line-soft)]"></div>
 
-      <form id="signin-form" data-submit="signin-submit" class="space-y-4">
+      <form id="signin-form" data-submit="signin-submit" class="space-y-3.5">
         <div>
-          <label for="auth-email" class="block text-xs uppercase font-mono text-gray-400 mb-1.5 font-semibold">Campus Email Address</label>
-          <div class="relative">
-            <input id="auth-email" type="email" required class="field !pl-11" placeholder="${defaultEmail}" autocomplete="email">
-            <i data-lucide="mail" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          </div>
+          <label for="auth-email" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1">Campus Email</label>
+          <input id="auth-email" type="email" required class="field !py-2.5" placeholder="${defaultEmail}" autocomplete="email">
         </div>
-
         <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label for="auth-password" class="block text-xs uppercase font-mono text-gray-400 font-semibold">Password</label>
-          </div>
+          <label for="auth-password" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1">Password</label>
           <div class="relative">
-            <input id="auth-password" type="password" required class="field !pl-11 !pr-11" placeholder="••••••••" autocomplete="current-password">
-            <i data-lucide="lock" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <button type="button" data-action="toggle-pass-vis" data-target="auth-password" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1" aria-label="Toggle password visibility">
+            <input id="auth-password" type="password" required class="field !py-2.5 !pr-10" placeholder="••••••••" autocomplete="current-password">
+            <button type="button" data-action="toggle-pass-vis" data-target="auth-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ud-muted)] bg-transparent border-none cursor-pointer" aria-label="Toggle password visibility">
               <i data-lucide="eye" class="w-4 h-4"></i>
             </button>
           </div>
         </div>
-
-        <div class="flex items-center justify-between text-xs pt-1">
-          <label class="flex items-center gap-2 cursor-pointer text-gray-300 select-none">
-            <input id="auth-remember" type="checkbox" checked class="w-4 h-4 rounded border-white/20 bg-black/40 text-[#a3ff12] focus:ring-[#a3ff12]">
-            <span>Keep me signed in</span>
-          </label>
-          <a href="#/help" class="text-gray-400 hover:text-[#a3ff12] transition-colors">Need help?</a>
-        </div>
-
-        <p id="auth-err" role="alert" aria-live="polite" class="hidden text-red-400 text-sm font-medium bg-red-500/10 border border-red-500/20 rounded-xl p-3"></p>
-
-        <button type="submit" id="auth-submit-btn" class="btn-primary w-full !py-3.5 font-bold shadow-[0_8px_30px_rgba(163,255,18,0.3)] mt-2">
-          <i data-lucide="log-in" class="w-4 h-4 stroke-[2.5]"></i>
-          <span>Sign In as ${ui.authRole === 'staff' ? 'Campus Staff' : 'Student'}</span>
+        <label class="flex items-center gap-2 cursor-pointer text-xs text-[var(--ud-muted)] select-none">
+          <input id="auth-remember" type="checkbox" checked class="w-3.5 h-3.5">
+          <span>Keep me signed in</span>
+        </label>
+        <p id="auth-err" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-semibold bg-red-50 rounded-xl p-2.5"></p>
+        <button type="submit" id="auth-submit-btn" class="btn-primary w-full !py-3 mt-1">
+          <span>Sign in as ${ui.authRole === 'staff' ? 'Campus Staff' : 'Student'}</span>
         </button>
       </form>
     `;
   }
 
-  function renderSignUpForm(isSupa) {
-    const isStaff = ui.authRole === 'staff';
+  function renderSignUpForm() {
+    const isStaffMode = ui.authRole === 'staff';
     return `
-      <!-- Google Sign Up Button -->
       <button type="button" data-action="google-login"
-        class="w-full py-3.5 px-5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-[#a3ff12]/40 text-white font-semibold transition-all flex items-center justify-center gap-3 shadow-[0_4px_20px_rgba(0,0,0,0.3)] hover:shadow-[0_8px_30px_rgba(163,255,18,0.15)] group focus:outline-none focus:ring-2 focus:ring-[#a3ff12] cursor-pointer">
+        class="w-full py-3 px-4 rounded-full bg-[var(--ud-canvas)] hover:bg-[#c5f135] border border-[var(--ud-line)] text-[var(--ud-ink)] text-sm font-semibold transition-colors flex items-center justify-center gap-2.5 cursor-pointer">
         ${GOOGLE_ICON_SVG}
-        <span class="group-hover:text-white transition-colors">Sign up with Google</span>
+        <span>Sign up with Google</span>
       </button>
 
-      <div class="text-center mt-2.5">
-        <button type="button" data-action="open-google-modal" class="text-[11px] font-mono text-gray-400 hover:text-[#a3ff12] transition-colors inline-flex items-center gap-1.5 cursor-pointer">
-          <i data-lucide="settings" class="w-3 h-3"></i>
-          <span>Backend OAuth Setup &amp; Callback URI</span>
-        </button>
-      </div>
+      <div class="my-5 border-t border-[var(--ud-line-soft)]"></div>
 
-      <div class="relative flex items-center justify-center my-6">
-        <div class="border-t border-white/10 w-full"></div>
-        <span class="bg-[#10160e] px-3 text-xs uppercase font-mono text-gray-400 absolute">or create with email</span>
-      </div>
-
-      <form id="signup-form" data-submit="signup-submit" class="space-y-4">
+      <form id="signup-form" data-submit="signup-submit" class="space-y-3">
         <div>
-          <label for="reg-name" class="block text-xs uppercase font-mono text-gray-400 mb-1.5 font-semibold">Full Name</label>
-          <div class="relative">
-            <input id="reg-name" type="text" required class="field !pl-11" placeholder="${isStaff ? 'e.g. Vikram Singh' : 'e.g. Ananya Sen'}" autocomplete="name">
-            <i data-lucide="user" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          </div>
+          <label for="reg-name" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1">Full Name</label>
+          <input id="reg-name" type="text" required class="field !py-2.5" placeholder="${isStaffMode ? 'Vikram Singh' : 'Ananya Sen'}" autocomplete="name">
         </div>
-
         <div>
-          <label for="reg-email" class="block text-xs uppercase font-mono text-gray-400 mb-1.5 font-semibold">${isStaff ? 'Official Staff Email' : 'Student Email'}</label>
-          <div class="relative">
-            <input id="reg-email" type="email" required class="field !pl-11" placeholder="${isStaff ? 'v.singh@unidesk.edu' : 'ananya.s@campus.edu'}" autocomplete="email">
-            <i data-lucide="mail" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          </div>
+          <label for="reg-email" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1">Campus Email</label>
+          <input id="reg-email" type="email" required class="field !py-2.5" placeholder="${isStaffMode ? 'v.singh@unidesk.edu' : 'ananya.s@campus.edu'}" autocomplete="email">
         </div>
-
         <div>
-          <label for="reg-dept" class="block text-xs uppercase font-mono text-gray-400 mb-1.5 font-semibold">${isStaff ? 'Campus Department' : 'Hostel Block / Department'}</label>
-          <div class="relative">
-            <input id="reg-dept" type="text" class="field !pl-11" placeholder="${isStaff ? 'e.g. IT & Network Support' : 'e.g. Tech Block A, Room 304'}">
-            <i data-lucide="building-2" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          </div>
+          <label for="reg-dept" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1">${isStaffMode ? 'Department' : 'Hostel / Block'}</label>
+          <input id="reg-dept" type="text" class="field !py-2.5" placeholder="${isStaffMode ? 'IT & Network Support' : 'Hostel Block A, Room 304'}">
         </div>
-
         <div>
-          <label for="reg-password" class="block text-xs uppercase font-mono text-gray-400 mb-1.5 font-semibold">Create Password (min. 6 characters)</label>
+          <label for="reg-password" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1">Password (min. 6 chars)</label>
           <div class="relative">
-            <input id="reg-password" type="password" required minlength="6" class="field !pl-11 !pr-11" placeholder="••••••••" autocomplete="new-password">
-            <i data-lucide="lock" class="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <button type="button" data-action="toggle-pass-vis" data-target="reg-password" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1" aria-label="Toggle password visibility">
+            <input id="reg-password" type="password" required minlength="6" class="field !py-2.5 !pr-10" placeholder="••••••••" autocomplete="new-password">
+            <button type="button" data-action="toggle-pass-vis" data-target="reg-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ud-muted)] bg-transparent border-none cursor-pointer" aria-label="Toggle password visibility">
               <i data-lucide="eye" class="w-4 h-4"></i>
             </button>
           </div>
         </div>
-
-        <p id="reg-err" role="alert" aria-live="polite" class="hidden text-red-400 text-sm font-medium bg-red-500/10 border border-red-500/20 rounded-xl p-3"></p>
-
-        <button type="submit" id="reg-submit-btn" class="btn-primary w-full !py-3.5 font-bold shadow-[0_8px_30px_rgba(163,255,18,0.3)] mt-2">
-          <i data-lucide="user-plus" class="w-4 h-4 stroke-[2.5]"></i>
-          <span>Create ${isStaff ? 'Staff' : 'Student'} Account</span>
+        <p id="reg-err" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-semibold bg-red-50 rounded-xl p-2.5"></p>
+        <button type="submit" id="reg-submit-btn" class="btn-primary w-full !py-3 mt-1">
+          <span>Create ${isStaffMode ? 'Staff' : 'Student'} Account</span>
         </button>
       </form>
     `;
   }
 
-  function pageLogin(params) {
+  function pageLogin() {
     const user = getAuthUser();
     const isStaffRole = user && user.role === 'staff';
 
     if (user) {
       const userTickets = tickets.filter(t => (t.contactName && t.contactName.toLowerCase() === user.name.toLowerCase()));
       const openUserTickets = userTickets.filter(t => t.status !== 'Resolved').length;
-      const initials = (user.name || 'User')
-        .split(' ')
-        .map(w => w[0])
-        .slice(0, 2)
-        .join('')
-        .toUpperCase();
+      const initials = (user.name || 'U').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
       return `
-        <div class="max-w-4xl mx-auto space-y-8">
-          ${heading('My Account', 'Manage your student profile, view your reported issues, and track resolutions in real-time.', '', 'CAMPUS PORTAL')}
-
-          <!-- User Profile Card -->
-          <div class="bg-card rounded-3xl p-6 sm:p-10 border border-white/10 backdrop-blur-xl relative overflow-hidden">
-            <div class="absolute -right-16 -top-16 w-56 h-56 rounded-full bg-[#a3ff12]/5 blur-3xl pointer-events-none"></div>
-
-            <div class="flex flex-col sm:flex-row items-center sm:items-start gap-6 relative z-10">
-              ${user.avatar ? `
-                <img src="${sanitize(user.avatar)}" alt="${sanitize(user.name)}" class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl border-2 border-[#a3ff12]/50 object-cover shadow-[0_0_30px_rgba(163,255,18,0.25)] flex-shrink-0" referrerpolicy="no-referrer">
-              ` : `
-                <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-br from-[#a3ff12]/20 to-white/5 border-2 border-[#a3ff12]/40 flex items-center justify-center font-extrabold text-2xl sm:text-3xl text-[#a3ff12] shadow-[0_0_30px_rgba(163,255,18,0.25)] flex-shrink-0">
-                  ${initials}
-                </div>
-              `}
-
-              <div class="flex-1 text-center sm:text-left">
-                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 mb-2">
-                  <h2 class="text-2xl sm:text-3xl font-extrabold text-white">${sanitize(user.name)}</h2>
-                  <span class="chip ${isStaffRole ? 'bg-amber-400/20 text-amber-300 border-amber-400/40' : 'bg-[#a3ff12]/15 text-[#a3ff12] border-[#a3ff12]/30'}">
-                    <i data-lucide="${isStaffRole ? 'shield-check' : 'graduation-cap'}" class="w-3.5 h-3.5"></i>
-                    ${isStaffRole ? 'Campus Staff Lead' : 'Student Account'}
-                  </span>
-                  ${user.provider === 'google' ? `
-                    <span class="chip bg-blue-500/15 text-blue-300 border border-blue-500/30 font-medium">
-                      ${GOOGLE_ICON_SVG}
-                      <span>Google Verified</span>
-                    </span>
-                  ` : ''}
-                </div>
-
-                <p class="text-gray-300 text-sm font-mono flex items-center justify-center sm:justify-start gap-2 mb-3">
-                  <i data-lucide="mail" class="w-4 h-4 text-[#a3ff12]"></i>
-                  <span>${sanitize(user.email)}</span>
-                </p>
-
-                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs">
-                  <span class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-gray-300 flex items-center gap-1.5">
-                    <i data-lucide="building-2" class="w-3.5 h-3.5 text-[#a3ff12]"></i>
-                    ${sanitize(user.department || (isStaffRole ? 'Campus Facilities & IT' : 'Residential Hostels'))}
-                  </span>
-                  <span class="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 font-mono">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    Supabase Cloud Connected
-                  </span>
+        <div class="max-w-3xl mx-auto">
+          ${heading('Campus account', 'Your verified campus identity and live request summary.', `<button type="button" data-action="auth-logout" class="btn-ghost">Sign out</button>`, 'connected')}
+          <div class="grid md:grid-cols-2 rounded-3xl overflow-hidden border border-[var(--ud-line)]">
+            <div class="bg-[#c5f135] text-[#0a0a0a] p-8 flex flex-col justify-between min-h-[260px]">
+              <div class="flex items-center gap-3.5">
+                ${user.avatar ? `<img src="${sanitize(user.avatar)}" alt="${sanitize(user.name)}" class="w-14 h-14 rounded-2xl object-cover border border-black/15" referrerpolicy="no-referrer">` : `<div class="w-14 h-14 rounded-2xl bg-[#0a0a0a] text-white flex items-center justify-center font-bold text-xl">${initials}</div>`}
+                <div>
+                  <div class="font-bold text-xl">${sanitize(user.name)}</div>
+                  <div class="text-xs opacity-75 font-mono">${sanitize(user.email)}</div>
                 </div>
               </div>
-
-              <div class="flex flex-col gap-2 w-full sm:w-auto">
-                <button type="button" data-action="auth-logout" class="btn-ghost !border-red-500/30 text-red-400 hover:!border-red-400 hover:!text-red-300 hover:!bg-red-500/10 !py-2.5 !px-5 text-sm font-semibold justify-center">
-                  <i data-lucide="log-out" class="w-4 h-4"></i>
-                  <span>Sign Out</span>
-                </button>
+              <div>
+                <div class="text-5xl font-bold tracking-[-0.04em]">${userTickets.length} <span class="text-sm font-semibold">/ my tickets</span></div>
+                <div class="text-xs mt-1 font-medium">${openUserTickets} currently open &middot; ${isStaffRole ? 'Campus Staff' : 'Student'}</div>
               </div>
             </div>
-
-            <!-- Profile Metric Highlights -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mt-8 pt-6 border-t border-white/10">
-              <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/5 text-center">
-                <span class="text-xs uppercase font-mono text-gray-400 tracking-wider block mb-1">My Reports</span>
-                <span class="text-2xl font-extrabold text-white">${userTickets.length}</span>
+            <div class="bg-[var(--ud-surface)] p-8 flex flex-col justify-between">
+              <ul class="ud-sq-list text-sm">
+                <li><span class="ud-sq-bullet"></span><span>Unit: <strong>${sanitize(user.department || 'Campus Member')}</strong></span></li>
+                <li><span class="ud-sq-bullet"></span><span>Cloud Sync: <strong>Supabase Connected</strong></span></li>
+                <li><span class="ud-sq-bullet"></span><span>Campus Total: <strong>${tickets.length} requests</strong></span></li>
+              </ul>
+              <div class="pt-5 flex flex-wrap gap-2.5">
+                ${isStaffRole ? loopCta('Staff Portal', '#/staff') : loopCta('Report an issue', '#/report')}
+                <a href="#/requests" class="btn-ghost">Track all</a>
               </div>
-              <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/5 text-center">
-                <span class="text-xs uppercase font-mono text-gray-400 tracking-wider block mb-1">Active Issues</span>
-                <span class="text-2xl font-extrabold text-[#a3ff12]">${openUserTickets}</span>
-              </div>
-              <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/5 text-center">
-                <span class="text-xs uppercase font-mono text-gray-400 tracking-wider block mb-1">Campus Total</span>
-                <span class="text-2xl font-extrabold text-white">${tickets.length}</span>
-              </div>
-              <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/5 text-center">
-                <span class="text-xs uppercase font-mono text-gray-400 tracking-wider block mb-1">Resolved</span>
-                <span class="text-2xl font-extrabold text-emerald-400">${tickets.filter(t => t.status === 'Resolved').length}</span>
-              </div>
-            </div>
-
-            <!-- Quick Navigation CTAs -->
-            <div class="flex flex-wrap gap-3 mt-6 pt-4 border-t border-white/10">
-              ${isStaffRole ? `
-                <a href="#/staff" class="btn-primary flex-1 sm:flex-initial">
-                  <i data-lucide="shield-check" class="w-4 h-4"></i>
-                  <span>Open Staff Portal</span>
-                </a>
-                <a href="#/requests" class="btn-ghost flex-1 sm:flex-initial">
-                  <i data-lucide="list-checks" class="w-4 h-4"></i>
-                  <span>All Campus Tickets</span>
-                </a>
-              ` : `
-                <a href="#/report" class="btn-primary flex-1 sm:flex-initial">
-                  <i data-lucide="plus" class="w-4 h-4"></i>
-                  <span>Report New Campus Issue</span>
-                </a>
-                <a href="#/requests" class="btn-ghost flex-1 sm:flex-initial">
-                  <i data-lucide="list-checks" class="w-4 h-4"></i>
-                  <span>Track Campus Requests</span>
-                </a>
-              `}
             </div>
           </div>
         </div>
       `;
     }
 
-    // User is logged out: show clean sign-in view with Google Auth + Role tabs + Demo quick logins
     return `
-      <div class="max-w-xl mx-auto space-y-6">
-        ${heading('Sign In to Unidesk', 'Welcome back. Sign in with Google or your campus credentials to report and track issues.', '', 'CAMPUS ACCESS')}
+      <div class="max-w-3xl mx-auto">
+        <div class="text-center mb-8">
+          <h1 class="text-3xl sm:text-5xl font-semibold tracking-[-0.042em] leading-[1.06]">One Desk.<br>Every campus role.</h1>
 
-        <!-- Main Auth Form Container -->
-        <div class="bg-card rounded-3xl p-6 sm:p-8 border border-white/10 backdrop-blur-xl shadow-2xl relative">
-          <!-- Role Selector Tabs -->
-          <div class="flex p-1.5 rounded-2xl bg-black/40 border border-white/10 mb-6">
-            <button type="button" data-action="set-auth-role" data-role="student"
-              class="flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${ui.authRole === 'student' ? 'bg-[#a3ff12] text-[#0c0f0a] shadow-[0_0_15px_rgba(163,255,18,0.4)]' : 'text-gray-400 hover:text-white'}">
-              <i data-lucide="graduation-cap" class="w-4 h-4"></i>
-              <span>Student Portal</span>
+          <!-- Role Pill Switch -->
+          <div class="inline-flex items-center gap-3 mt-6">
+            <button type="button" data-action="set-auth-role" data-role="student" class="text-sm font-semibold cursor-pointer bg-transparent border-none ${ui.authRole === 'student' ? 'text-[var(--ud-ink)]' : 'text-[var(--ud-muted)]'}">Student</button>
+            <button type="button" data-action="set-auth-role" data-role="${ui.authRole === 'student' ? 'staff' : 'student'}" class="w-12 h-7 rounded-full border border-[var(--ud-ink)] bg-[var(--ud-surface)] p-0.5 flex items-center cursor-pointer ${ui.authRole === 'staff' ? 'justify-end' : 'justify-start'}" aria-label="Switch Student or Staff role">
+              <span class="w-5 h-5 rounded-full bg-[#0a0a0a] inline-block"></span>
             </button>
-            <button type="button" data-action="set-auth-role" data-role="staff"
-              class="flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${ui.authRole === 'staff' ? 'bg-[#a3ff12] text-[#0c0f0a] shadow-[0_0_15px_rgba(163,255,18,0.4)]' : 'text-gray-400 hover:text-white'}">
-              <i data-lucide="shield-check" class="w-4 h-4"></i>
-              <span>Campus Staff &amp; Ops</span>
-            </button>
+            <button type="button" data-action="set-auth-role" data-role="staff" class="text-sm font-semibold cursor-pointer bg-transparent border-none ${ui.authRole === 'staff' ? 'text-[var(--ud-ink)]' : 'text-[var(--ud-muted)]'}">Staff</button>
+            <span class="ud-handwritten text-xl text-[var(--ud-muted)]">Free for campus</span>
           </div>
-
-          <!-- Auth Mode Toggle (Sign In vs Register) -->
-          <div class="flex items-center justify-between pb-4 mb-6 border-b border-white/10">
-            <div class="flex gap-4">
-              <button type="button" data-action="set-auth-tab" data-tab="signin"
-                class="text-base font-bold pb-1 transition-colors relative ${ui.authTab === 'signin' ? 'text-white border-b-2 border-[#a3ff12]' : 'text-gray-400 hover:text-gray-200'}">
-                Sign In
-              </button>
-              <button type="button" data-action="set-auth-tab" data-tab="signup"
-                class="text-base font-bold pb-1 transition-colors relative ${ui.authTab === 'signup' ? 'text-white border-b-2 border-[#a3ff12]' : 'text-gray-400 hover:text-gray-200'}">
-                Create Account
-              </button>
-            </div>
-            <span class="text-xs font-mono text-[#a3ff12] flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-[#a3ff12] animate-pulse"></span>
-              Supabase Cloud
-            </span>
-          </div>
-
-          ${ui.authTab === 'signin' ? renderSignInForm(true) : renderSignUpForm(true)}
         </div>
 
-        <!-- Fast 1-Click Demo Login Shortcuts -->
-        <div class="bg-card rounded-3xl p-5 border border-white/10 backdrop-blur-xl">
-          <div class="flex items-center gap-2 mb-3">
-            <span class="w-2 h-2 rounded-full bg-[#a3ff12] animate-ping"></span>
-            <span class="font-mono text-xs uppercase tracking-wider text-[#a3ff12] font-semibold">// Fast Demo Accounts (1-Click)</span>
+        <!-- Two-Tone Acid-Lime + White Split Auth Card -->
+        <div class="grid md:grid-cols-2 rounded-2xl overflow-hidden border border-black/10 shadow-sm">
+          <div class="bg-[#c5f135] text-[#0a0a0a] p-7 sm:p-9 flex flex-col justify-between min-h-[340px]">
+            <div>
+              <div class="font-semibold text-base">${ui.authRole === 'staff' ? 'Staff & Operations' : 'Student Portal'}</div>
+              <p class="text-xs text-[#0a0a0a]/75 mt-1 leading-relaxed">Instant campus SSO or 1-click sandbox demo sign-in.</p>
+            </div>
+
+            <div class="my-6">
+              <span class="text-6xl font-bold tracking-[-0.05em] leading-none">24/7</span>
+              <span class="text-sm font-semibold ml-1">/ live desk</span>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-[11px] font-mono uppercase font-bold opacity-70">1-Click Instant Demo</div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="demo-login" data-role="student" class="py-2.5 px-3 rounded-xl bg-white/85 hover:bg-white text-[#0a0a0a] text-xs font-semibold border border-black/10 cursor-pointer text-left">
+                  <div>Demo Student</div>
+                  <div class="text-[10px] opacity-70">Rohan Verma</div>
+                </button>
+                <button type="button" data-action="demo-login" data-role="staff" class="py-2.5 px-3 rounded-xl bg-white/85 hover:bg-white text-[#0a0a0a] text-xs font-semibold border border-black/10 cursor-pointer text-left">
+                  <div>Demo Staff</div>
+                  <div class="text-[10px] opacity-70">Rajesh Kumar</div>
+                </button>
+              </div>
+            </div>
           </div>
-          <div class="grid sm:grid-cols-2 gap-3">
-            <button type="button" data-action="demo-login" data-role="student"
-              class="p-3 rounded-2xl bg-white/[0.04] hover:bg-[#a3ff12]/10 border border-white/10 hover:border-[#a3ff12]/40 transition-all flex items-center gap-3 text-left group">
-              <span class="w-9 h-9 rounded-xl bg-[#a3ff12]/15 text-[#a3ff12] flex items-center justify-center font-bold flex-shrink-0 group-hover:scale-105 transition-transform">
-                <i data-lucide="graduation-cap" class="w-4 h-4"></i>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs font-bold text-white group-hover:text-[#a3ff12] transition-colors truncate">Demo Student</div>
-                <div class="text-[11px] text-gray-400 truncate">Rohan Verma · Aryabhatta</div>
-              </div>
-            </button>
-            <button type="button" data-action="demo-login" data-role="staff"
-              class="p-3 rounded-2xl bg-white/[0.04] hover:bg-amber-400/10 border border-white/10 hover:border-amber-400/40 transition-all flex items-center gap-3 text-left group">
-              <span class="w-9 h-9 rounded-xl bg-amber-400/15 text-amber-300 flex items-center justify-center font-bold flex-shrink-0 group-hover:scale-105 transition-transform">
-                <i data-lucide="shield-check" class="w-4 h-4"></i>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs font-bold text-white group-hover:text-amber-300 transition-colors truncate">Demo Staff Lead</div>
-                <div class="text-[11px] text-gray-400 truncate">Rajesh Kumar · IT Lead</div>
-              </div>
-            </button>
+
+          <div class="bg-[var(--ud-surface)] p-7 sm:p-9">
+            <div class="flex items-center gap-4 pb-3 mb-5 border-b border-[var(--ud-line-soft)]">
+              <button type="button" data-action="set-auth-tab" data-tab="signin" class="text-sm font-semibold pb-1 cursor-pointer bg-transparent border-none ${ui.authTab === 'signin' ? 'text-[var(--ud-ink)] underline underline-offset-8' : 'text-[var(--ud-muted)]'}">Sign in</button>
+              <button type="button" data-action="set-auth-tab" data-tab="signup" class="text-sm font-semibold pb-1 cursor-pointer bg-transparent border-none ${ui.authTab === 'signup' ? 'text-[var(--ud-ink)] underline underline-offset-8' : 'text-[var(--ud-muted)]'}">Create account</button>
+            </div>
+            ${ui.authTab === 'signin' ? renderSignInForm() : renderSignUpForm()}
           </div>
         </div>
       </div>
     `;
   }
 
-  /* ---------- zen scroll-linked animation ---------- */
-  let zenScrollCleanup = null;
-  function initZenScrollAnimation() {
-    if (zenScrollCleanup) { zenScrollCleanup(); zenScrollCleanup = null; }
-    const track = document.querySelector('.about-scroll-track');
-    const about = document.getElementById('about');
-    const services = document.getElementById('services');
-    const statement = document.getElementById('about-statement');
-    const words = Array.from(document.querySelectorAll('.about-word:not(.highlight)'));
-    if (!track || !about || !services) return;
-
-    const clamp = v => Math.max(0, Math.min(1, v));
-
-    let reqId = 0;
-    let currProgress = 0;
-    let targetProgress = 0;
-
-    function onResize() {
-      const vh = window.innerHeight || 800;
-      const aboutH = about.offsetHeight || vh;
-      track.style.setProperty('--about-height', `${aboutH}px`);
-      services.style.marginTop = `-${aboutH}px`;
-      const focusDistance = Math.round(vh * 0.65);
-      track.style.minHeight = `${aboutH + focusDistance + vh}px`;
-      update();
-    }
-
-    function update() {
-      reqId = 0;
-      const trackRect = track.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
-      const focusDistance = Math.round(vh * 0.65);
-      const totalScrollDistance = focusDistance + vh;
-      if (totalScrollDistance <= 0) return;
-
-      // Merge Hero and About sections with scroll parallax & optical blur
-      const hero = document.querySelector('.zen-hero');
-      const heroContent = document.querySelector('.zen-hero-content');
-      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (hero && heroContent && !prefersReduced) {
-        const sy = window.scrollY || window.pageYOffset || 0;
-        const heroH = hero.offsetHeight || vh;
-        const heroProgress = clamp(sy / (heroH * 0.75));
-        if (heroProgress > 0) {
-          const ep = heroProgress * heroProgress;
-          heroContent.style.transform = `translateY(${(sy * 0.22).toFixed(1)}px) scale(${(1 - 0.045 * ep).toFixed(4)})`;
-          heroContent.style.opacity = (1 - 0.8 * ep).toFixed(3);
-          heroContent.style.filter = `blur(${(ep * 6).toFixed(1)}px)`;
-        } else {
-          heroContent.style.transform = '';
-          heroContent.style.opacity = '';
-          heroContent.style.filter = '';
-        }
-      }
-
-      const scrolledInTrack = -trackRect.top;
-      targetProgress = clamp(scrolledInTrack / totalScrollDistance);
-
-      currProgress += (targetProgress - currProgress) * 0.28;
-      if (Math.abs(targetProgress - currProgress) < 0.0008) currProgress = targetProgress;
-
-      const p = currProgress;
-      const focusEnd = focusDistance / totalScrollDistance;
-
-      if (words.length) {
-        const textP = clamp(p / (focusEnd * 0.88));
-        const activeCount = Math.ceil(textP * words.length);
-
-        words.forEach((w, idx) => {
-          const isActive = idx < activeCount;
-          w.classList.toggle('active', isActive);
-
-          if (isActive) {
-            w.style.filter = 'blur(0px)';
-            w.style.opacity = '1';
-            w.style.transform = 'translateY(0) scale(1)';
-          } else {
-            const dist = idx - activeCount;
-            const blurVal = Math.min(14, 3.5 + dist * 1.6);
-            w.style.filter = `blur(${blurVal.toFixed(1)}px)`;
-            w.style.opacity = Math.max(0.14, (0.24 - dist * 0.018)).toFixed(2);
-            w.style.transform = `translateY(${Math.min(12, 3 + dist * 1.3).toFixed(1)}px) scale(0.96)`;
-          }
-        });
-      }
-
-      if (p <= focusEnd) {
-        about.style.opacity = '1';
-        about.style.transform = 'none';
-        about.style.filter = 'none';
-      } else {
-        const wipeProgress = clamp((p - focusEnd) / (1 - focusEnd));
-        const eased = wipeProgress * wipeProgress * (3 - 2 * wipeProgress);
-
-        about.style.opacity = (1 - eased * 0.45).toFixed(3);
-        about.style.transform = `scale(${(1 - 0.045 * eased).toFixed(4)}) translateY(${(-32 * eased).toFixed(1)}px)`;
-        about.style.filter = `blur(${(eased * 10).toFixed(1)}px)`;
-      }
-
-      if (Math.abs(targetProgress - currProgress) >= 0.0008) {
-        reqId = requestAnimationFrame(update);
-      }
-    }
-
-    function onScroll() {
-      if (!reqId) reqId = requestAnimationFrame(update);
-    }
-
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onResize);
-    const ro = new ResizeObserver(onResize);
-    ro.observe(about);
-    ro.observe(track);
-    onResize();
-
-    zenScrollCleanup = () => {
-      if (reqId) cancelAnimationFrame(reqId);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onResize);
-      ro.disconnect();
-      if (about) {
-        about.style.opacity = '';
-        about.style.transform = '';
-        about.style.filter = '';
-      }
-      if (services) {
-        services.style.marginTop = '';
-      }
-      if (track) {
-        track.style.minHeight = '';
-      }
-      const hc = document.querySelector('.zen-hero-content');
-      if (hc) {
-        hc.style.transform = '';
-        hc.style.opacity = '';
-        hc.style.filter = '';
-      }
-      words.forEach(w => {
-        w.style.filter = '';
-        w.style.opacity = '';
-        w.style.transform = '';
-      });
-    };
-  }
-
   /* ---------- router ---------- */
   function render() {
-    const raw = location.hash.slice(1) || '/';
+    let raw = location.hash.slice(1) || '/';
+    if (raw.startsWith('access_token=') || raw.startsWith('refresh_token=') || raw.includes('error=')) {
+      if (raw.includes('error=')) {
+        toast('Google sign-in was cancelled or returned an error.');
+      }
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + '#/login');
+      }
+      raw = '/login';
+    }
     const [path, qs] = raw.split('?');
     const params = new URLSearchParams(qs || '');
     renderNav(path);
@@ -2080,15 +2045,15 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
     else if (path === '/directory') html = `<div class="zen-page-wrap">${pageDirectory()}</div>`;
     else if (path === '/staff') html = `<div class="zen-page-wrap">${pageStaff()}</div>`;
     else if (path === '/login') html = `<div class="zen-page-wrap">${pageLogin(params)}</div>`;
-    else html = `<div class="zen-page-wrap text-center py-24"><div class="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#a3ff12] mb-3 font-semibold">// 404 ERROR</div><h1 class="text-4xl font-extrabold text-white">Page not found</h1><p class="text-gray-400 mt-2">The route you requested doesn't exist.</p><a href="#/" class="btn-primary mt-6 inline-flex">Go Home</a></div>`;
-    
+    else html = `<div class="zen-page-wrap text-center py-24"><p class="ud-handwritten text-2xl text-[var(--ud-muted)]">404</p><h1 class="text-4xl font-semibold mt-1">Page not found</h1><div class="mt-6 flex justify-center">${loopCta('Back home', '#/')}</div></div>`;
+
     const appEl = $('app');
     if (appEl) appEl.innerHTML = `<div class="page">${html}</div>`;
     if (path === '/requests') renderRequestList();
     window.scrollTo(0, 0);
     lucide.createIcons();
-    if (path === '/') initZenScrollAnimation();
-    else if (zenScrollCleanup) { zenScrollCleanup(); zenScrollCleanup = null; }
+    if (window.Unidesk3D) window.Unidesk3D.mountRoute();
+    if (window.UnideskMotion) window.UnideskMotion.mountRoute(path);
   }
   const refresh = () => { const y = scrollY; render(); scrollTo(0, y); };
 
@@ -2201,18 +2166,18 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
         alertBox.innerHTML = `
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="flex items-start gap-3">
-              <span class="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-                <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+              <span class="ud-pastel-badge bg-white shrink-0 mt-0.5">
+                <i data-lucide="alert-triangle" class="w-4 h-4"></i>
               </span>
               <div>
-                <div class="text-xs font-mono uppercase tracking-wider text-amber-300 font-bold">// SIMILAR ACTIVE TICKET DETECTED</div>
-                <div class="text-white font-bold text-sm mt-0.5">${esc(d.title)}</div>
-                <div class="text-xs text-gray-400 mt-1">${esc(d.location)} · <span class="text-[#a3ff12] font-semibold">${d.upvotes} students already affected</span></div>
+                <div class="text-xs font-mono uppercase tracking-wider font-bold">Similar active ticket detected</div>
+                <div class="font-semibold text-sm mt-0.5">${esc(d.title)}</div>
+                <div class="text-xs opacity-80 mt-0.5">${esc(d.location)} &middot; <strong>${d.upvotes} students already affected</strong></div>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <a href="#/ticket/${d.id}" class="btn-ghost !py-2 !px-3 text-xs font-semibold">View Ticket</a>
-              <button type="button" data-action="upvote" data-id="${d.id}" class="btn-primary !py-2 !px-4 text-xs font-bold shadow-none">+1 Upvote Instead</button>
+              <a href="#/ticket/${d.id}" class="btn-ghost !py-2 !px-3 text-xs">View ticket</a>
+              <button type="button" data-action="upvote" data-id="${d.id}" class="btn-primary !py-2 !px-4 text-xs">+1 Upvote instead</button>
             </div>
           </div>`;
         alertBox.classList.remove('hidden');
@@ -2244,8 +2209,8 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
         if (timelineEl) {
           const lastEvent = t.timeline[t.timeline.length - 1];
           const li = document.createElement('li');
-          li.className = 'pl-6 relative';
-          li.innerHTML = `<span class="absolute left-0 top-1.5 w-2.5 h-2.5 rounded-full bg-[#a3ff12] shadow-[0_0_10px_#a3ff12]"></span><div class="flex items-center gap-2 text-sm font-semibold text-white">${lastEvent.status}<span class="text-xs text-gray-400 font-normal font-mono">${fmt(lastEvent.at)}</span></div><p class="text-sm text-gray-400 mt-1 leading-relaxed">${esc(lastEvent.note || '')}</p>`;
+          li.className = 'pl-5 relative';
+          li.innerHTML = `<span class="absolute left-0 top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${lastEvent.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(lastEvent.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(lastEvent.note || '')}</p>`;
           timelineEl.prepend(li);
         }
         return;
@@ -2279,14 +2244,14 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
         if (emptyNotice) emptyNotice.remove();
 
         const msgDiv = document.createElement('div');
-        msgDiv.className = `rounded-2xl p-4 border ${role === 'staff' ? 'bg-[#152011]/80 border-[#a3ff12]/30 text-white ml-3 sm:ml-6' : 'bg-white/[0.04] border-white/10 text-gray-200 mr-3 sm:mr-6'} animate-fade`;
+        msgDiv.className = `rounded-2xl p-4 border ${role === 'staff' ? 'bg-[#c5f135]/35 border-black/15 ml-4' : 'bg-[var(--ud-canvas)] border-[var(--ud-line-soft)] mr-4'}`;
         msgDiv.innerHTML = `
-          <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
             <div class="flex items-center gap-2">
-              <span class="font-bold text-sm text-white">${esc(newComment.author)}</span>
-              <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${role === 'staff' ? 'bg-[#a3ff12] text-[#0c0f0a] font-bold' : 'bg-white/10 text-gray-400'}">${role === 'staff' ? 'Staff' : 'Student'}</span>
+              <span class="font-semibold text-xs">${esc(newComment.author)}</span>
+              <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${role === 'staff' ? 'bg-[#0a0a0a] text-white' : 'bg-white border border-black/10 text-[#0a0a0a]'}">${role === 'staff' ? 'Staff' : 'Student'}</span>
             </div>
-            <span class="text-[11px] text-gray-400 font-mono">just now</span>
+            <span class="text-[11px] text-[var(--ud-muted)] font-mono">just now</span>
           </div>
           <p class="text-sm leading-relaxed">${esc(newComment.text)}</p>
         `;
@@ -2337,7 +2302,7 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
       // In-place targeted DOM update
       const tagBtn = document.querySelector(`[data-action="toggle-tag"][data-id="${id}"][data-tag="${tag}"]`);
       if (tagBtn) {
-        tagBtn.className = `text-xs px-3 py-1.5 rounded-full border transition-all ${added ? 'bg-[#a3ff12]/20 border-[#a3ff12] text-[#a3ff12] font-semibold' : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`;
+        tagBtn.className = `text-xs px-3 py-1.5 rounded-full border cursor-pointer transition-all ${added ? 'bg-[#0a0a0a] border-[#0a0a0a] text-white font-semibold' : 'bg-white/70 border-black/15 text-[#0a0a0a]'}`;
         return;
       }
       refresh();
@@ -2396,17 +2361,25 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
       ui.draftCat = ''; ui.draftPrio = 'Medium'; ui.draftImage = null;
       playTone('success');
       launchConfetti();
-      $('app').innerHTML = `<div class="zen-page-wrap"><div class="page max-w-lg mx-auto text-center bg-card rounded-3xl p-8 sm:p-12 border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop-blur-xl">
-        <span class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#a3ff12]/15 border border-[#a3ff12]/40 flex items-center justify-center mx-auto mb-6 text-[#a3ff12] shadow-[0_0_30px_rgba(163,255,18,0.3)]"><i data-lucide="check" class="w-8 h-8 sm:w-10 sm:h-10 stroke-[2.5]"></i></span>
-        <div class="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#a3ff12] mb-2 font-semibold">// CONFIRMED</div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Request Submitted</h1>
-        <p class="text-gray-400 mt-2 text-sm sm:text-base leading-relaxed">Your campus request has been logged and routed to <span class="text-white font-medium">${esc(t.department)}</span>.</p>
-        <div class="bg-white/[0.04] border border-[#a3ff12]/30 rounded-2xl p-4 my-6">
-          <span class="text-xs uppercase tracking-wider text-gray-400 block font-mono mb-1">Your Ticket ID</span>
-          <div class="font-mono text-3xl font-extrabold text-[#a3ff12] tracking-wider">${t.id}</div>
-          <div class="text-xs text-gray-400 mt-2 flex items-center justify-center gap-1.5"><i data-lucide="building-2" class="w-3.5 h-3.5 text-[#a3ff12]"></i>Routed to <span class="text-[#a3ff12] font-semibold">${esc(t.department)}</span></div>
+      $('app').innerHTML = `<div class="zen-page-wrap"><div class="page max-w-xl mx-auto">
+        <div class="ud-pinned-cta-card !max-w-none">
+          <div class="ud-pinned-cta-grid">
+            <span class="ud-pin tl"></span>
+            <span class="ud-pin tr"></span>
+            <span class="ud-pin bl"></span>
+            <span class="ud-pin br"></span>
+
+            <p class="ud-handwritten text-2xl text-[#4a4a48]">request logged</p>
+            <h1 class="ud-pinned-cta-title mt-1">Ticket ${t.id} created</h1>
+            <p class="text-sm text-[#4a4a48] mt-3 max-w-sm mx-auto leading-relaxed">Routed directly to <strong>${esc(t.department)}</strong> with live SLA tracking.</p>
+
+            <div class="mt-7 flex flex-wrap gap-3 justify-center">
+              ${loopCta('Open ticket', '#/ticket/' + t.id)}
+              <a href="#/report" class="btn-ghost">Report another</a>
+            </div>
+          </div>
         </div>
-        <div class="flex flex-col sm:flex-row gap-3 justify-center"><a href="#/ticket/${t.id}" class="btn-primary">View ticket details</a><a href="#/report" class="btn-ghost">Submit another</a></div></div></div>`;
+      </div></div>`;
       window.scrollTo(0, 0);
       lucide.createIcons();
     },
@@ -2442,7 +2415,7 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
       // 1. In-place update on ticket detail page
       const detailBtn = document.querySelector(`[data-action="upvote"][data-id="${id}"]`);
       if (detailBtn) {
-        detailBtn.innerHTML = `<i data-lucide="thumbs-up" class="w-4 h-4 text-[#a3ff12]"></i>+1 Affected · ${t.upvotes}`;
+        detailBtn.innerHTML = `<i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i>+1 Affected &middot; ${t.upvotes}`;
         lucide.createIcons();
         detailBtn.classList.add('scale-105');
         setTimeout(() => detailBtn.classList.remove('scale-105'), 180);
@@ -2481,21 +2454,21 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
       if (statusChipEl && stepperEl) {
         statusChipEl.innerHTML = statusChip(status);
         const idx = STATUSES.indexOf(status);
-        stepperEl.innerHTML = `<div class="flex items-start">${[0, 1, 2].map(i => `<div class="flex-1 flex flex-col items-center text-center gap-2 relative">${i > 0 ? `<div class="absolute top-4 right-1/2 w-full h-0.5 ${i <= idx ? 'bg-[#a3ff12]' : 'bg-white/10'}"></div>` : ''}<div class="relative z-10 w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${i <= idx ? 'bg-[#a3ff12] text-[#0c0f0a] shadow-[0_0_16px_rgba(163,255,18,0.5)]' : 'bg-white/10 text-gray-400'}"><i data-lucide="${i <= idx ? 'check' : 'circle'}" class="w-4 h-4"></i></div><span class="text-xs font-semibold ${i <= idx ? 'text-white' : 'text-gray-400'}">${STATUSES[i]}</span></div>`).join('')}</div>`;
+        stepperEl.innerHTML = `<div class="flex items-start">${[0, 1, 2].map(i => `<div class="flex-1 flex flex-col items-center text-center gap-2 relative">${i > 0 ? `<div class="absolute top-4 right-1/2 w-full h-0.5 ${i <= idx ? 'bg-[#0a0a0a]' : 'bg-[var(--ud-line)]'}"></div>` : ''}<div class="relative z-10 w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${i <= idx ? 'bg-[#c5f135] text-[#0a0a0a] border border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] text-[var(--ud-muted)] border border-[var(--ud-line)]'}"><i data-lucide="${i <= idx ? 'check' : 'circle'}" class="w-3.5 h-3.5"></i></div><span class="text-xs font-semibold">${STATUSES[i]}</span></div>`).join('')}</div>`;
         const staffBox = $('staff-action-box');
         if (staffBox) {
           const btns = staffBox.querySelectorAll('[data-action="set-ticket-status"]');
           btns.forEach(b => {
             const isCur = b.dataset.status === status;
-            b.className = `rounded-xl px-4 py-2 text-sm font-bold border transition-all ${isCur ? 'border-[#a3ff12] bg-[#a3ff12]/20 text-[#a3ff12] shadow-[0_0_15px_rgba(163,255,18,0.25)]' : 'border-white/15 bg-white/[0.03] text-gray-300 hover:border-[#a3ff12]/50 hover:text-white'}`;
+            b.className = `rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer transition-all ${isCur ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)]'}`;
           });
         }
         const timelineEl = $('ticket-timeline');
         if (timelineEl) {
           const lastEvent = t.timeline[t.timeline.length - 1];
           const li = document.createElement('li');
-          li.className = 'pl-6 relative';
-          li.innerHTML = `<span class="absolute left-0 top-1.5 w-2.5 h-2.5 rounded-full bg-[#a3ff12] shadow-[0_0_10px_#a3ff12]"></span><div class="flex items-center gap-2 text-sm font-semibold text-white">${lastEvent.status}<span class="text-xs text-gray-400 font-normal font-mono">${fmt(lastEvent.at)}</span></div><p class="text-sm text-gray-400 mt-1 leading-relaxed">${esc(lastEvent.note || '')}</p>`;
+          li.className = 'pl-5 relative';
+          li.innerHTML = `<span class="absolute left-0 top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${lastEvent.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(lastEvent.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(lastEvent.note || '')}</p>`;
           timelineEl.prepend(li);
         }
         lucide.createIcons();
@@ -3262,19 +3235,18 @@ CREATE POLICY "Public access for tickets" ON public.tickets FOR ALL USING (true)
 
   window.addEventListener('DOMContentLoaded', async () => {
     applyTheme(currentTheme);
+    await load();
+    render();
     const sb = getSupabase();
     if (sb && sb.auth) {
-      try {
-        const { data: { session } } = await sb.auth.getSession();
+      sb.auth.getSession().then(({ data: { session } }) => {
         if (session && session.user && !getAuthUser()) {
           syncSessionToUser(session);
         }
-      } catch (err) {
+      }).catch(err => {
         console.debug('Session check notice:', err);
-      }
+      });
     }
-    await load();
-    render();
   });
 
   return api;

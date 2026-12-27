@@ -1,9 +1,12 @@
-/* Unidesk Campus Helpdesk - Offline Service Worker (Network-First + Offline Cache Fallback) */
-const CACHE_NAME = 'unidesk-v6.0';
+/* Unidesk Campus Helpdesk - Offline Service Worker (Same-Origin Network-First + Safe CDN Bypass) */
+const CACHE_NAME = 'unidesk-v16.0';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './style.css',
+  './unidesk-3d.js',
+  './unidesk-footer-fx.js',
+  './unidesk-motion.js',
   './app.js',
   './manifest.json',
   './logo-icon.svg',
@@ -36,12 +39,7 @@ self.addEventListener('activate', event => {
       return Promise.all(
         keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
       );
-    }).then(() => self.clients.claim()).then(async () => {
-      const clients = await self.clients.matchAll({ type: 'window' });
-      for (const client of clients) {
-        client.navigate(client.url);
-      }
-    })
+    }).then(() => self.clients.claim())
   );
 });
 
@@ -50,45 +48,27 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-
-  // Handle chrome extension or unsupported schemes
   if (!url.protocol.startsWith('http')) return;
 
-  // Static Assets & Same-Origin: Network-First with Offline Cache Fallback
-  if (url.origin === self.location.origin) {
-    event.respondWith(
-      fetch(req).then(networkRes => {
-        if (networkRes && networkRes.status === 200) {
-          const resClone = networkRes.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, resClone));
-        }
-        return networkRes;
-      }).catch(() => {
-        return caches.match(req, { ignoreSearch: true }).then(cached => {
-          if (cached) return cached;
-          if (req.mode === 'navigate') {
-            return caches.match('./index.html', { ignoreSearch: true });
-          }
-        });
-      })
-    );
-    return;
-  }
+  // Let browser natively handle third-party CDNs, fonts & Supabase APIs without SW interference
+  if (url.origin !== self.location.origin) return;
 
-  // Third-party CDN / Fonts: Stale-While-Revalidate
+  // Same-Origin Static Assets: Network-First with Offline Cache Fallback
   event.respondWith(
-    caches.open(CACHE_NAME).then(cache => {
-      return cache.match(req).then(cached => {
-        const fetchPromise = fetch(req).then(networkRes => {
-          if (networkRes && networkRes.status === 200) {
-            cache.put(req, networkRes.clone());
-          }
-          return networkRes;
-        }).catch(() => cached);
-
-        return cached || fetchPromise;
+    fetch(req).then(networkRes => {
+      if (networkRes && networkRes.status === 200) {
+        const resClone = networkRes.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(req, resClone));
+      }
+      return networkRes;
+    }).catch(() => {
+      return caches.match(req, { ignoreSearch: true }).then(cached => {
+        if (cached) return cached;
+        if (req.mode === 'navigate') {
+          return caches.match('./index.html', { ignoreSearch: true });
+        }
+        return Response.error();
       });
     })
   );
 });
-
