@@ -8,6 +8,7 @@
 window.UnideskMotion = (() => {
   let lenis = null;
   let routeCtx = null;
+  let listCtx = null;
   let footerCtx = null;
   let navBound = false;
   let loaderDismissed = false;
@@ -47,6 +48,10 @@ window.UnideskMotion = (() => {
 
       if (window.ScrollTrigger) {
         lenis.on('scroll', ScrollTrigger.update);
+        // Keep Lenis' scroll limits in sync whenever ScrollTrigger re-measures the page (pins, fonts, resize)
+        ScrollTrigger.addEventListener('refresh', () => {
+          if (lenis) lenis.resize();
+        });
       }
 
       gsap.ticker.add((time) => {
@@ -94,11 +99,30 @@ window.UnideskMotion = (() => {
     }
 
     footerCtx = gsap.context(() => {
-      // Slow bottom-to-top blue pixel dissolve synced directly to scroll wheel!
+      const siteHeader = document.querySelector('.ud-site-header');
+      const setFooterHeaderHidden = (hide) => {
+        if (siteHeader) siteHeader.classList.toggle('is-hidden-footer', hide);
+      };
+
+      // Temporarily hide top bar when scrolling into the bottom blue footer so headline is 100% unobstructed
+      // Guarded by scrollY > 140 so short subpages never hide the header while at the top of the page
       ScrollTrigger.create({
         trigger: footer,
-        start: 'top 98%',
-        end: 'top 12%',
+        start: 'top 42%',
+        end: 'bottom top',
+        onEnter: () => setFooterHeaderHidden((window.scrollY || document.documentElement.scrollTop || 0) > 140),
+        onUpdate: (self) => {
+          const y = window.scrollY || document.documentElement.scrollTop || 0;
+          setFooterHeaderHidden(self.isActive && y > 140);
+        },
+        onLeaveBack: () => setFooterHeaderHidden(false)
+      });
+
+      // Slow bottom-to-top blue pixel dissolve stretched across the entire footer scroll height
+      ScrollTrigger.create({
+        trigger: footer,
+        start: 'top 96%',
+        end: 'bottom bottom',
         scrub: true,
         onUpdate: (self) => {
           if (window.UnideskFooterFX) {
@@ -107,42 +131,44 @@ window.UnideskMotion = (() => {
         }
       });
 
-      // Multi-speed vertical parallax on the 5 staggered footer words
-      const offsets = [42, -16, -44, -8, 40];
+      // Multi-speed vertical parallax on the 5 staggered footer words that settles cleanly in-frame at the bottom
+      const startOffsets = [28, -10, -24, -8, 26];
+      const endOffsets = [6, -2, -8, -2, 6];
       ['.ud-stagger-w1', '.ud-stagger-w2', '.ud-stagger-w3', '.ud-stagger-w4', '.ud-stagger-w5'].forEach((sel, i) => {
         const el = footer.querySelector(sel);
         if (!el) return;
         gsap.fromTo(
           el,
-          { y: offsets[i] },
+          { y: startOffsets[i], opacity: 0.55 },
           {
-            y: -offsets[i] * 0.5,
+            y: endOffsets[i],
+            opacity: 1,
             ease: 'none',
             scrollTrigger: {
               trigger: footer,
-              start: 'top bottom',
-              end: 'center center',
-              scrub: 0.65
+              start: 'top 95%',
+              end: 'bottom bottom',
+              scrub: 0.55
             }
           }
         );
       });
 
-      // Pinned white crosshair CTA box rises & zooms smoothly over the blue pixel field
+      // Pinned crosshair CTA box rises & zooms smoothly and finishes centered before the page bottom
       const ctaCard = footer.querySelector('.ud-pinned-cta-card');
       if (ctaCard) {
         gsap.fromTo(
           ctaCard,
-          { y: 76, scale: 0.9 },
+          { y: 54, scale: 0.92 },
           {
             y: 0,
             scale: 1,
             ease: 'none',
             scrollTrigger: {
-              trigger: ctaCard,
-              start: 'top 98%',
-              end: 'top 52%',
-              scrub: 0.6
+              trigger: footer,
+              start: 'top 85%',
+              end: 'bottom bottom',
+              scrub: 0.55
             }
           }
         );
@@ -178,19 +204,31 @@ window.UnideskMotion = (() => {
       if (!heroToOrbital || !heroAnchor || !orbitalAnchor || !mosaicStage || !travelHub) {
         return { startX: 0, startY: 0, dx: 0, dy: 420, size: 100, endScale: 1.45 };
       }
-      const wrapRect = heroToOrbital.getBoundingClientRect();
-      const hRect = heroAnchor.getBoundingClientRect();
-      const oRect = orbitalAnchor.getBoundingClientRect();
+      // Measure with layout offsets (not getBoundingClientRect) so the path is immune to the
+      // scroll-scrubbed scale/translate currently applied to the mosaic and rose sections.
+      const layoutCenter = (el) => {
+        let x = 0;
+        let y = 0;
+        let node = el;
+        while (node && node !== heroToOrbital) {
+          x += node.offsetLeft;
+          y += node.offsetTop;
+          node = node.offsetParent;
+        }
+        return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2 };
+      };
+      const hC = layoutCenter(heroAnchor);
+      const oC = layoutCenter(orbitalAnchor);
       const stageW = mosaicStage.clientWidth || 1100;
       const tileSize = Math.max(54, Math.min(106, Math.round(stageW / 11)));
 
       travelHub.style.width = tileSize + 'px';
       travelHub.style.height = tileSize + 'px';
 
-      const startX = (hRect.left - wrapRect.left) - tileSize / 2;
-      const startY = (hRect.top - wrapRect.top) - tileSize / 2;
-      const endX = (oRect.left - wrapRect.left) - tileSize / 2;
-      const endY = (oRect.top - wrapRect.top) - tileSize / 2;
+      const startX = hC.x - tileSize / 2;
+      const startY = hC.y - tileSize / 2;
+      const endX = oC.x - tileSize / 2;
+      const endY = oC.y - tileSize / 2;
 
       const targetDiameter = window.innerWidth < 520 ? 116 : 154;
       const endScale = targetDiameter / tileSize;
@@ -316,7 +354,8 @@ window.UnideskMotion = (() => {
           start: 'center 57%',
           end: 'bottom 20%',
           scrub: 0.55,
-          onUpdate: layoutSatellites
+          onUpdate: layoutSatellites,
+          onRefresh: layoutSatellites
         }
       });
 
@@ -610,57 +649,459 @@ window.UnideskMotion = (() => {
     }
   }
 
-  function mountSubpageAnimations(root) {
+  let tiltCleanups = [];
+  let listTiltCleanups = [];
+
+  function clearTiltListeners() {
+    tiltCleanups.forEach((fn) => fn());
+    tiltCleanups = [];
+  }
+
+  function clearListTiltListeners() {
+    listTiltCleanups.forEach((fn) => fn());
+    listTiltCleanups = [];
+  }
+
+  function attachTiltToElement(el, bucket, maxDeg) {
+    const onMove = (e) => {
+      const r = el.getBoundingClientRect();
+      const px = (e.clientX - r.left) / Math.max(1, r.width) - 0.5;
+      const py = (e.clientY - r.top) / Math.max(1, r.height) - 0.5;
+      gsap.to(el, {
+        rotateY: px * maxDeg * 2,
+        rotateX: -py * maxDeg * 2,
+        transformPerspective: 1000,
+        duration: 0.28,
+        ease: 'power2.out',
+        overwrite: 'auto'
+      });
+    };
+    const onLeave = () => {
+      gsap.to(el, {
+        rotateY: 0,
+        rotateX: 0,
+        duration: 0.45,
+        ease: 'power3.out',
+        overwrite: 'auto'
+      });
+    };
+    el.addEventListener('pointermove', onMove, { passive: true });
+    el.addEventListener('pointerleave', onLeave, { passive: true });
+    bucket.push(() => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+      gsap.set(el, { clearProps: 'rotateX,rotateY,transformPerspective' });
+    });
+  }
+
+  function bindCardTilt(root) {
+    clearTiltListeners();
+    if (prefersReduced() || window.innerWidth < 768) return;
+    const targets = root.querySelectorAll('.ud-checker-card, .building-card, #cat-grid button, .ud-split-feature');
+    targets.forEach((el) => {
+      const maxDeg = el.classList.contains('ud-split-feature') ? 2.2 : 5.5;
+      attachTiltToElement(el, tiltCleanups, maxDeg);
+    });
+  }
+
+  // Dedicated dynamic Scroll-Zoom + 3D Tilt engine for live-filtered #req-list ticket dossiers
+  function mountDynamicListMotion() {
+    if (listCtx) {
+      listCtx.revert();
+      listCtx = null;
+    }
+    clearListTiltListeners();
+
+    const listEl = document.getElementById('req-list');
+    if (!listEl || prefersReduced() || !window.gsap || !window.ScrollTrigger) return;
+
+    listCtx = gsap.context(() => {
+      const cards = Array.from(listEl.querySelectorAll('[data-ud-list-card]'));
+      const vh = window.innerHeight || 800;
+
+      cards.forEach((card, i) => {
+        const rect = card.getBoundingClientRect();
+        const initiallyVisible = rect.top < vh * 0.92;
+
+        if (initiallyVisible) {
+          gsap.from(card, {
+            y: 26,
+            scale: 0.91,
+            opacity: 0,
+            duration: 0.5,
+            delay: Math.min(i * 0.05, 0.25),
+            ease: 'power3.out',
+            clearProps: 'transform,opacity'
+          });
+        } else {
+          gsap.fromTo(
+            card,
+            { y: 38, scale: 0.89, opacity: 0.65 },
+            {
+              y: 0,
+              scale: 1,
+              opacity: 1,
+              ease: 'power2.out',
+              scrollTrigger: {
+                trigger: card,
+                start: 'top 98%',
+                end: 'top 74%',
+                scrub: 0.4
+              }
+            }
+          );
+        }
+
+        // Smooth zoom-out as card exits past the very top edge (reverses cleanly on scroll up)
+        gsap.fromTo(
+          card,
+          { scale: 1 },
+          {
+            scale: 0.93,
+            ease: 'none',
+            immediateRender: false,
+            scrollTrigger: {
+              trigger: card,
+              start: 'bottom 14%',
+              end: 'bottom -8%',
+              scrub: 0.4
+            }
+          }
+        );
+
+        if (window.innerWidth >= 768) {
+          attachTiltToElement(card, listTiltCleanups, 4.2);
+        }
+      });
+    }, listEl);
+
+    requestAnimationFrame(() => {
+      if (window.ScrollTrigger) ScrollTrigger.refresh();
+      if (lenis) lenis.resize();
+    });
+  }
+
+  function mountSubpageAnimations(root, path) {
+    const vh = window.innerHeight || 800;
+
+    // 1. Subpage Architectural Crosshair Hero: Crisp Zoom Entrance + Clean Scroll-Out Scale (NO mid-scroll text blur!)
     const h1 = root.querySelector('h1');
     if (h1) {
-      gsap.from(h1, { y: 18, scale: 0.97, opacity: 0, duration: 0.45, ease: 'power3.out', clearProps: 'transform,opacity' });
+      const heroBand = h1.closest('.ud-arch-band') || h1.closest('.border-b') || h1.parentElement;
+      gsap.from(h1, {
+        y: 26,
+        scale: 0.94,
+        opacity: 0,
+        duration: 0.55,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity'
+      });
+
+      if (heroBand && heroBand !== root) {
+        gsap.fromTo(
+          heroBand,
+          { scale: 1, opacity: 1 },
+          {
+            scale: 0.96,
+            opacity: 0.65,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: heroBand,
+              start: 'bottom 26%',
+              end: 'bottom top',
+              scrub: 0.45
+            }
+          }
+        );
+      }
     }
 
-    // Bidirectional subtle zoom-in / zoom-out on multi-page split cards (/help, /staff)
-    const splits = root.querySelectorAll('.ud-split-feature');
-    splits.forEach((card) => {
+    // 2. Scroll-Driven Floating & Spinning Bauhaus Geometric Sculptures ([data-ud-float], [data-ud-spin])
+    root.querySelectorAll('[data-ud-float]').forEach((el) => {
+      const dist = parseFloat(el.dataset.udFloat || '-30');
       gsap.fromTo(
-        card,
-        { y: 36, scale: 0.93 },
+        el,
+        { y: -dist * 0.5 },
         {
-          y: 0,
-          scale: 1,
+          y: dist,
           ease: 'none',
           scrollTrigger: {
-            trigger: card,
-            start: 'top 95%',
-            end: 'top 58%',
-            scrub: 0.5
+            trigger: el.closest('section') || root,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: 0.55
           }
         }
       );
     });
 
-    // Staff Dashboard Semi-Circle Resolution Gauge draw-in
+    root.querySelectorAll('[data-ud-spin]').forEach((el) => {
+      const deg = parseFloat(el.dataset.udSpin || '180');
+      gsap.fromTo(
+        el,
+        { rotation: 0 },
+        {
+          rotation: deg,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: el.closest('section') || root,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: 0.55
+          }
+        }
+      );
+    });
+
+    // 3. Expanding & Contracting Architectural Portals ([data-ud-portal]) — Always crisp & theme-matched
+    root.querySelectorAll('[data-ud-portal]').forEach((portal) => {
+      gsap.fromTo(
+        portal,
+        { scale: 0.92, y: 28 },
+        {
+          scale: 1,
+          y: 0,
+          ease: 'power2.out',
+          scrollTrigger: {
+            trigger: portal,
+            start: 'top 97%',
+            end: 'top 72%',
+            scrub: 0.45
+          }
+        }
+      );
+
+      gsap.fromTo(
+        portal,
+        { scale: 1 },
+        {
+          scale: 0.94,
+          ease: 'none',
+          immediateRender: false,
+          scrollTrigger: {
+            trigger: portal,
+            start: 'bottom 18%',
+            end: 'bottom -6%',
+            scrub: 0.45
+          }
+        }
+      );
+    });
+
+    // 4. Alternating Knowledge-Base Chapter Spreads ([data-ud-chapter] / .ud-split-feature):
+    //    Bidirectional Zoom-In -> Crisp Reading Hold -> Zoom-Out + Counter-Moving Inner Columns
+    const chapters = root.querySelectorAll('[data-ud-chapter], .ud-split-feature');
+    chapters.forEach((card) => {
+      gsap.fromTo(
+        card,
+        { y: 42, scale: 0.89 },
+        {
+          y: 0,
+          scale: 1,
+          ease: 'power2.out',
+          scrollTrigger: {
+            trigger: card,
+            start: 'top 97%',
+            end: 'top 70%',
+            scrub: 0.5
+          }
+        }
+      );
+
+      gsap.fromTo(
+        card,
+        { scale: 1 },
+        {
+          scale: 0.93,
+          ease: 'none',
+          immediateRender: false,
+          scrollTrigger: {
+            trigger: card,
+            start: 'bottom 16%',
+            end: 'bottom -8%',
+            scrub: 0.45
+          }
+        }
+      );
+
+      const secondCol = card.children[1];
+      if (secondCol) {
+        gsap.fromTo(
+          secondCol,
+          { y: 18 },
+          {
+            y: -14,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: card,
+              start: 'top bottom',
+              end: 'bottom top',
+              scrub: 0.55
+            }
+          }
+        );
+      }
+    });
+
+    // 5. Universal Bidirectional Scroll Zoom-In / Zoom-Out Modules ([data-ud-zoom]) — Always 100% razor-sharp text
+    const zoomBlocks = root.querySelectorAll('[data-ud-zoom]');
+    zoomBlocks.forEach((blk, idx) => {
+      const rect = blk.getBoundingClientRect();
+      const isSticky = blk.classList.contains('lg:sticky') || getComputedStyle(blk).position === 'sticky';
+
+      if (rect.top < vh * 0.88) {
+        gsap.from(blk, {
+          y: 22,
+          scale: 0.94,
+          opacity: 0,
+          duration: 0.5,
+          delay: Math.min(idx * 0.05, 0.18),
+          ease: 'power3.out',
+          clearProps: 'transform,opacity'
+        });
+      } else {
+        gsap.fromTo(
+          blk,
+          { y: 36, scale: 0.9, opacity: 0.72 },
+          {
+            y: 0,
+            scale: 1,
+            opacity: 1,
+            ease: 'power2.out',
+            scrollTrigger: {
+              trigger: blk,
+              start: 'top 98%',
+              end: 'top 76%',
+              scrub: 0.45
+            }
+          }
+        );
+      }
+
+      if (!isSticky) {
+        gsap.fromTo(
+          blk,
+          { scale: 1 },
+          {
+            scale: 0.94,
+            ease: 'none',
+            immediateRender: false,
+            scrollTrigger: {
+              trigger: blk,
+              start: 'bottom 14%',
+              end: 'bottom -8%',
+              scrub: 0.45
+            }
+          }
+        );
+      }
+    });
+
+    // 6. Tactile Staggered Wave Entrance on Category Matrix & Asymmetric Zone Tiles
+    const catBtns = root.querySelectorAll('#cat-grid button');
+    if (catBtns.length) {
+      gsap.from(catBtns, {
+        y: 22,
+        scale: 0.88,
+        opacity: 0,
+        stagger: 0.045,
+        duration: 0.5,
+        ease: 'back.out(1.3)',
+        clearProps: 'transform,opacity'
+      });
+    }
+
+    const zones = root.querySelectorAll('.building-card');
+    if (zones.length) {
+      gsap.from(zones, {
+        y: 22,
+        scale: 0.9,
+        opacity: 0,
+        stagger: 0.05,
+        duration: 0.5,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity'
+      });
+    }
+
+    const pinnedCards = root.querySelectorAll('.ud-pinned-cta-card');
+    if (pinnedCards.length) {
+      gsap.from(pinnedCards, {
+        y: 30,
+        scale: 0.93,
+        opacity: 0,
+        filter: 'blur(5px)',
+        duration: 0.6,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity,filter'
+      });
+    }
+
+    // 7. Staff Dashboard Semi-Circle Resolution Gauge + Category Bars Draw-In
     const gaugeArc = root.querySelector('svg path[stroke="#c5f135"]');
     if (gaugeArc) {
       const targetOffset = parseFloat(gaugeArc.getAttribute('stroke-dashoffset') || '0');
       gsap.fromTo(
         gaugeArc,
         { strokeDashoffset: 251.2 },
-        { strokeDashoffset: targetOffset, duration: 1.0, ease: 'power3.out', delay: 0.1 }
+        { strokeDashoffset: targetOffset, duration: 1.05, ease: 'power3.out', delay: 0.12 }
       );
     }
+
+    if (path === '/staff') {
+      const bars = root.querySelectorAll('.h-2.rounded-full > div.h-2');
+      bars.forEach((bar) => {
+        const targetW = bar.style.width || '0%';
+        gsap.fromTo(bar, { width: '0%' }, { width: targetW, duration: 0.9, ease: 'power3.out', delay: 0.2 });
+      });
+    }
+
+    // 8. Interactive 3D Tilt on Subpage Cards
+    bindCardTilt(root);
   }
 
   return {
+    teardown() {
+      // Called by the router BEFORE the old page DOM is replaced, so pins and triggers unwind cleanly
+      if (listCtx) {
+        listCtx.revert();
+        listCtx = null;
+      }
+      clearListTiltListeners();
+      if (listCtx) {
+        listCtx.revert();
+        listCtx = null;
+      }
+      clearListTiltListeners();
+      if (routeCtx) {
+        routeCtx.revert();
+        routeCtx = null;
+      }
+      clearTiltListeners();
+    },
+    mountList() {
+      mountDynamicListMotion();
+    },
     mountRoute(path) {
       dismissLoader();
       initSmoothScroll();
       bindNavbarMorph();
 
+      if (listCtx) {
+        listCtx.revert();
+        listCtx = null;
+      }
+      clearListTiltListeners();
       if (routeCtx) {
         routeCtx.revert();
         routeCtx = null;
       }
+      clearTiltListeners();
 
       const topPill = document.querySelector('.ud-top-pill');
       if (topPill) topPill.classList.remove('is-over-dark');
+      const siteHeader = document.querySelector('.ud-site-header');
+      if (siteHeader) siteHeader.classList.remove('is-hidden-footer');
 
       if (lenis) {
         try {
@@ -678,10 +1119,15 @@ window.UnideskMotion = (() => {
         routeCtx = gsap.context(() => {
           if (path === '/') {
             mountHomeAnimations(appEl);
+            bindCardTilt(appEl);
           } else {
-            mountSubpageAnimations(appEl);
+            mountSubpageAnimations(appEl, path);
           }
         }, appEl);
+
+        if (path === '/requests') {
+          mountDynamicListMotion();
+        }
 
         mountFooterMotion();
 
@@ -698,9 +1144,10 @@ window.UnideskMotion = (() => {
       }
     },
     refresh() {
-      if (window.ScrollTrigger) {
-        requestAnimationFrame(() => window.ScrollTrigger.refresh());
-      }
+      requestAnimationFrame(() => {
+        if (window.ScrollTrigger) window.ScrollTrigger.refresh();
+        if (lenis) lenis.resize();
+      });
     }
   };
 })();

@@ -1,5 +1,5 @@
 /* Unidesk Campus Helpdesk - Offline Service Worker (Same-Origin Network-First + Safe CDN Bypass) */
-const CACHE_NAME = 'unidesk-v16.0';
+const CACHE_NAME = 'unidesk-v25.0';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

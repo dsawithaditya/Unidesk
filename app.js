@@ -680,11 +680,11 @@ const App = (() => {
       const shortName = esc(user.name ? user.name.split(' ')[0] : 'User');
       const isStaffRole = user.role === 'staff';
       slot.innerHTML = `
-        <a href="#/login" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border border-black/15 bg-white/80 text-[#0a0a0a] hover:bg-[#c5f135] transition-colors" title="View Account (${esc(user.email)})">
+        <a href="#/login" class="ud-auth-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors" title="View Account (${esc(user.email)})">
           ${user.avatar ? `
             <img src="${esc(user.avatar)}" alt="${esc(user.name)}" class="w-4 h-4 rounded-full object-cover flex-shrink-0" referrerpolicy="no-referrer">
           ` : `
-            <span class="w-2 h-2 rounded-full ${isStaffRole ? 'bg-[#fa875a]' : 'bg-[#0a0a0a]'}"></span>
+            <span class="w-2 h-2 rounded-full ${isStaffRole ? 'bg-[#fa875a]' : 'bg-[#c5f135]'}"></span>
           `}
           <span class="truncate max-w-[84px]">${shortName}</span>
         </a>
@@ -788,18 +788,18 @@ const App = (() => {
 
   function statusChip(s) {
     const map = {
-      'Open': 'bg-[#f0be78]/45 text-[#4a2c04]',
+      'Open': 'bg-[#f0be78] text-[#0a0a0a]',
       'In Progress': 'bg-[#c5f135] text-[#0a0a0a]',
-      'Resolved': 'bg-[#a4bba3]/45 text-[#17351a]'
+      'Resolved': 'bg-[#a4bba3] text-[#0a0a0a]'
     };
-    return `<span class="chip ${map[s] || 'bg-black/5 text-[#0a0a0a]'}"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>${s}</span>`;
+    return `<span class="chip ${map[s] || 'bg-[var(--ud-canvas)] text-[var(--ud-ink)]'}"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>${s}</span>`;
   }
 
   function prioChip(p) {
     const map = {
-      Low: 'bg-[#efefed] text-[#4a4a48]',
-      Medium: 'bg-[#bce6fb]/65 text-[#0c3547]',
-      High: 'bg-[#f0be78]/55 text-[#542e04]',
+      Low: 'bg-[#e4e4e0] text-[#2d2d2b]',
+      Medium: 'bg-[#bce6fb] text-[#0a0a0a]',
+      High: 'bg-[#f0be78] text-[#0a0a0a]',
       Urgent: 'bg-[#fa875a] text-[#0a0a0a]'
     };
     return `<span class="chip ${map[p] || 'bg-[#efefed] text-[#0a0a0a]'}">${p}</span>`;
@@ -988,11 +988,11 @@ const App = (() => {
               </p>
 
               <!-- Instant Ticket ID Quick Lookup -->
-              <form id="track-form" data-submit="track-submit" class="max-w-sm flex items-center gap-2 bg-white border border-black/15 rounded-full p-1.5 pl-4 shadow-sm">
-                <input id="track-id" class="bg-transparent border-none outline-none text-sm font-mono text-[#0a0a0a] w-full" placeholder="Have a ticket ID? e.g. CC-101" aria-label="Ticket ID" autocomplete="off">
-                <button type="submit" class="px-4 py-2 rounded-full bg-[#0a0a0a] text-white text-xs font-semibold hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors cursor-pointer">Track</button>
+              <form id="track-form" data-submit="track-submit" class="max-w-sm flex items-center gap-2 bg-[var(--ud-surface)] border border-[var(--ud-line)] rounded-full p-1.5 pl-4 shadow-sm">
+                <input id="track-id" class="bg-transparent border-none outline-none text-sm font-mono text-[var(--ud-ink)] placeholder:text-[var(--ud-muted)] w-full" placeholder="Have a ticket ID? e.g. CC-101" aria-label="Ticket ID" autocomplete="off">
+                <button type="submit" class="px-4 py-2 rounded-full ud-on text-xs font-semibold hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors cursor-pointer">Track</button>
               </form>
-              <p id="track-err" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-semibold">No ticket found with that ID.</p>
+              <p id="track-err" role="alert" aria-live="polite" class="hidden ud-err-text text-xs font-semibold">No ticket found with that ID.</p>
             </div>
           </div>
         </div>
@@ -1209,51 +1209,77 @@ const App = (() => {
     </section>`;
   }
 
-  /* ---------- SHARED TICKET CARD ---------- */
-  function ticketRow(t) {
+  const CAT_GEO = {
+    'IT & Wi-Fi': 'circle',
+    'Facilities': 'notch',
+    'Hostel & Mess': 'dome',
+    'Classroom AV': 'pill',
+    'Safety': 'diamond',
+    'Other': 'leaf'
+  };
+
+  function geoBadge(cat, iconName, sizeCls = '') {
+    const shape = CAT_GEO[cat] || 'circle';
+    const bg = CAT_PASTEL[cat] || '#bce6fb';
+    return `<span class="ud-geo ud-geo-${shape} ${sizeCls}" style="background:${bg}"><i data-lucide="${iconName || catIcon(cat)}" class="w-4 h-4"></i></span>`;
+  }
+
+  /* ---------- SHARED ARCHITECTURAL TICKET DOSSIER CARD ---------- */
+  function ticketRow(t, idx = 0) {
     const sla = getSlaInfo(t);
     const hasImg = !!t.image;
     const commentCount = (t.comments || []).length;
-    const badgeColor = CAT_PASTEL[t.category] || '#bce6fb';
-    return `<a href="#/ticket/${t.id}" data-ticket-card="${t.id}" class="ud-surface-card p-5 sm:p-6 flex flex-col gap-4 hover:border-[var(--ud-ink)] hover:-translate-y-0.5 no-underline text-[var(--ud-ink)] group">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 flex-wrap">
-          <span class="ud-pastel-badge" style="background:${badgeColor}">
-            <i data-lucide="${catIcon(t.category)}" class="w-4 h-4"></i>
-          </span>
-          <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--ud-canvas)] border border-[var(--ud-line)]">${t.id}</span>
-          <span class="text-xs font-semibold">${esc(t.category)}</span>
-          <span class="text-xs text-[var(--ud-muted)]">&middot; ${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</span>
+    const mod = idx % 4;
+    const spanCls = (mod === 0 || mod === 3) ? 'ud-ledger-span-7' : 'ud-ledger-span-5';
+    const isSpotlight = (t.priority === 'Urgent' && t.status !== 'Resolved');
+
+    return `<a href="#/ticket/${t.id}" data-ticket-card="${t.id}" data-ud-list-card class="ud-ticket-card ${spanCls} ${isSpotlight ? 'ud-ticket-featured' : ''} group">
+      <div>
+        <div class="flex items-start justify-between gap-3 mb-5">
+          <div class="flex items-center gap-3 flex-wrap">
+            ${geoBadge(t.category, catIcon(t.category))}
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-sm font-bold tracking-tight">${t.id}</span>
+                <span class="ud-coord">// ${esc(t.category)}</span>
+              </div>
+              <div class="ud-coord !text-[10px] mt-0.5">${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            ${statusChip(t.status)}
+            <span class="ud-arrow-disc" aria-hidden="true">
+              <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+            </span>
+          </div>
+        </div>
+
+        <h3 class="font-semibold text-xl sm:text-2xl tracking-[-0.032em] leading-[1.16] group-hover:underline decoration-1 underline-offset-4">${esc(t.title)}</h3>
+        <p class="ud-ticket-desc text-sm text-[var(--ud-muted)] mt-2 line-clamp-2 leading-relaxed">${esc(t.description)}</p>
+      </div>
+
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center gap-1.5">
           ${prioChip(t.priority)}
           <span class="sla-pill ${sla.cls}"><i data-lucide="${sla.icon}" class="w-3 h-3"></i>${sla.text}</span>
           ${hasImg ? `<span class="chip bg-[#dff458] text-[#0a0a0a]"><i data-lucide="image" class="w-3 h-3"></i>Photo</span>` : ''}
+          ${t.rating ? `<span class="chip bg-[#f0be78] text-[#0a0a0a]">★ ${t.rating}.0</span>` : ''}
         </div>
-        <div class="flex items-center gap-2">
-          ${t.rating ? `<span class="chip bg-[#f0be78]/60 text-[#0a0a0a]">★ ${t.rating}.0</span>` : ''}
-          ${statusChip(t.status)}
-          <span class="w-8 h-8 rounded-full bg-[var(--ud-canvas)] border border-[var(--ud-line)] flex items-center justify-center group-hover:bg-[#c5f135] group-hover:border-[#0a0a0a] transition-colors">
-            <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+
+        <div class="ud-ticket-foot flex flex-wrap items-center justify-between gap-2 text-xs pt-3 border-t border-[var(--ud-line-soft)]">
+          <span class="inline-flex items-center gap-1.5 font-medium"><i data-lucide="map-pin" class="w-3.5 h-3.5 opacity-75"></i>${esc(t.location)}</span>
+          <span class="inline-flex items-center gap-3 opacity-80 font-mono text-[11px]">
+            ${commentCount > 0 ? `<span class="inline-flex items-center gap-1"><i data-lucide="message-square" class="w-3 h-3"></i>${commentCount}</span>` : ''}
+            <span class="inline-flex items-center gap-1"><i data-lucide="users" class="w-3 h-3"></i><span class="vote-count">${t.upvotes} affected</span></span>
+            <span>${timeAgo(t.createdAt)}</span>
           </span>
         </div>
-      </div>
-
-      <div>
-        <div class="font-semibold text-lg sm:text-xl tracking-[-0.02em] leading-snug">${esc(t.title)}</div>
-        <p class="text-sm text-[var(--ud-muted)] mt-1 line-clamp-2 leading-relaxed">${esc(t.description)}</p>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ud-muted)] pt-3 border-t border-[var(--ud-line-soft)]">
-        <span class="inline-flex items-center gap-1.5 font-medium text-[var(--ud-ink)]"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i>${esc(t.location)}</span>
-        <span class="inline-flex items-center gap-3">
-          ${commentCount > 0 ? `<span class="inline-flex items-center gap-1"><i data-lucide="message-square" class="w-3.5 h-3.5"></i>${commentCount}</span>` : ''}
-          <span class="inline-flex items-center gap-1"><i data-lucide="users" class="w-3.5 h-3.5"></i><span class="vote-count">${t.upvotes} affected</span></span>
-          <span>${esc(t.contactName)} &middot; ${timeAgo(t.createdAt)}</span>
-        </span>
       </div>
     </a>`;
   }
 
-  /* ---------- PAGE 2: REPORT ISSUE (#/report) ---------- */
+  /* ---------- PAGE 2: REPORT ISSUE (#/report) — 3-Stage Architectural Dispatch Studio ---------- */
   function pageReport(params) {
     if (params.get('cat') && CATEGORIES.some(c => c.name === params.get('cat'))) ui.draftCat = params.get('cat');
     const authUser = getAuthUser();
@@ -1261,187 +1287,343 @@ const App = (() => {
     const currentDept = DEPT_MAP[ui.draftCat] || DEPARTMENTS[0];
     const slaHrs = SLA_HOURS[ui.draftPrio] || 24;
 
-    return `<div>
-      ${heading('Report a campus issue', 'Tell us what needs attention and where. Unidesk routes it straight to the responsible department.', '', 'takes under 60 seconds')}
+    return `
+    <section class="ud-arch-band">
+      <div class="ud-arch-rail px-5 sm:px-10 pt-10 pb-12 relative">
+        <span class="ud-pin bl"></span>
+        <span class="ud-pin br"></span>
 
-      <!-- Duplicate Prevention Live Alert -->
-      <div id="duplicate-alert" role="alert" aria-live="polite" class="hidden mb-6 bg-[#c5f135] text-[#0a0a0a] rounded-3xl p-5 border border-black/15"></div>
+        <div class="hidden lg:flex items-center gap-3 absolute top-8 right-10 ud-sculpture" data-ud-float="-28">
+          <span class="w-10 h-10 rounded-full bg-[#bce6fb] inline-block"></span>
+          <span class="w-9 h-9 bg-[#c5f135] rotate-45 rounded-md inline-block" data-ud-spin="140"></span>
+          <span class="w-10 h-10 bg-[#fa875a] inline-block" style="border-radius:999px 999px 6px 6px"></span>
+        </div>
 
-      <div class="grid lg:grid-cols-12 gap-6 items-start">
-        <form id="report-form" data-submit="report-submit" novalidate class="lg:col-span-8 ud-surface-card p-6 sm:p-10 space-y-9">
-          <div>
-            <div class="flex items-baseline justify-between mb-4">
-              <label class="font-semibold text-lg tracking-tight">What needs fixing?</label>
-              <span class="ud-handwritten text-xl text-[var(--ud-muted)]">1/3</span>
+        <div class="grid lg:grid-cols-12 gap-8 items-end">
+          <div class="lg:col-span-8">
+            <div class="flex items-center gap-3 mb-3">
+              <span class="ud-coord">DISPATCH STUDIO // 03 STAGES</span>
+              <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">takes under 60 seconds</span>
             </div>
-            <div id="cat-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">${CATEGORIES.map(catBtn).join('')}</div>
-            <p id="e-cat" role="alert" aria-live="polite" class="hidden text-red-600 text-sm mt-2.5 font-medium">Please choose a category.</p>
+            <h1 class="ud-sub-h1">Log once.<br>Routed in seconds.</h1>
           </div>
-
-          <div class="pt-7 border-t border-[var(--ud-line-soft)]">
-            <div class="flex items-baseline justify-between mb-4">
-              <label class="font-semibold text-lg tracking-tight">How urgent is it?</label>
-              <span class="ud-handwritten text-xl text-[var(--ud-muted)]">2/3</span>
-            </div>
-            <div id="prio-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">${PRIORITIES.map(prioBtn).join('')}</div>
+          <div class="lg:col-span-4 lg:pb-1">
+            <p class="text-[var(--ud-muted)] text-base leading-relaxed">
+              Select a domain, set urgency, and pin the room. Unidesk dispatches the exact campus unit with a live SLA clock.
+            </p>
           </div>
-
-          <div class="pt-7 border-t border-[var(--ud-line-soft)] space-y-5">
-            <div class="flex items-baseline justify-between">
-              <label class="font-semibold text-lg tracking-tight">Where &amp; what happened?</label>
-              <span class="ud-handwritten text-xl text-[var(--ud-muted)]">3/3</span>
-            </div>
-
-            <div>
-              <label for="f-title" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Issue Summary</label>
-              <input id="f-title" data-input="report-typing" aria-describedby="e-title" class="field" maxlength="80" placeholder="e.g. Eduroam Wi-Fi dropping in Library Floor 2">
-              <p id="e-title" role="alert" aria-live="polite" class="hidden text-red-600 text-xs mt-1.5 font-medium">Title needs at least 5 characters.</p>
-            </div>
-
-            <div class="grid sm:grid-cols-2 gap-4">
-              <div>
-                <label for="f-dept" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Assigned Department</label>
-                <select id="f-dept" class="field cursor-pointer">
-                  ${DEPARTMENTS.map(d => `<option value="${d}" ${currentDept === d ? 'selected' : ''}>${d}</option>`).join('')}
-                </select>
-              </div>
-              <div>
-                <label for="f-loc" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Building &amp; Room</label>
-                <input id="f-loc" data-input="report-typing" aria-describedby="e-loc" class="field" placeholder="e.g. Aryabhatta Block, LH-3">
-                <p id="e-loc" role="alert" aria-live="polite" class="hidden text-red-600 text-xs mt-1.5 font-medium">Location is required.</p>
-              </div>
-            </div>
-
-            <div class="grid sm:grid-cols-2 gap-4">
-              <div>
-                <label for="f-name" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Your Name</label>
-                <input id="f-name" aria-describedby="e-name" class="field" placeholder="Full name" value="${esc(savedName)}">
-                <p id="e-name" role="alert" aria-live="polite" class="hidden text-red-600 text-xs mt-1.5 font-medium">Contact name is required.</p>
-              </div>
-              <div>
-                <label for="f-sid" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Student / Staff ID (optional)</label>
-                <input id="f-sid" class="field" placeholder="e.g. 2024-CS-089">
-              </div>
-            </div>
-
-            <div>
-              <label for="f-desc" class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Details</label>
-              <textarea id="f-desc" rows="4" maxlength="500" data-input="report-typing" aria-describedby="e-desc" class="field resize-none leading-relaxed" placeholder="Describe what happened, since when, and how many students are impacted..."></textarea>
-              <div class="flex justify-between mt-1.5">
-                <p id="e-desc" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-medium">Description needs at least 10 characters.</p>
-                <span class="text-xs text-[var(--ud-muted)] font-mono ml-auto"><span id="desc-count">0</span>/500</span>
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-1.5">Photo Proof (optional)</label>
-              <input type="file" id="f-image-input" accept="image/*" class="hidden" data-change="image-upload">
-              <div id="image-dropzone" class="file-dropzone flex flex-col items-center justify-center gap-2" data-action="trigger-upload" tabindex="0" role="button" aria-label="Upload photo proof">
-                <span class="ud-pastel-badge bg-[#c5f135]"><i data-lucide="camera" class="w-4 h-4"></i></span>
-                <p class="text-sm font-semibold">Click to attach a photo or capture from camera</p>
-                <p class="text-xs text-[var(--ud-muted)]">Auto-compressed client-side &middot; Stored offline-ready</p>
-              </div>
-              <div id="image-preview-wrap" class="hidden mt-3 relative inline-block">
-                <img id="image-preview" src="" alt="Photo preview" class="w-48 h-32 object-cover rounded-2xl border border-black/15">
-                <button type="button" data-action="remove-image" aria-label="Remove image" class="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#0a0a0a] text-white flex items-center justify-center">
-                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="pt-6 border-t border-[var(--ud-line-soft)] flex flex-wrap items-center justify-between gap-4">
-            <span class="text-xs text-[var(--ud-muted)]">Routed automatically with live SLA tracking</span>
-            ${loopSubmit('Submit request')}
-          </div>
-        </form>
-
-        <!-- Two-Tone Acid-Lime Live SLA Summary Card -->
-        <aside class="lg:col-span-4 space-y-3 lg:sticky lg:top-24">
-          <div class="rounded-3xl overflow-hidden border border-black/10 shadow-sm">
-            <div class="bg-[#c5f135] text-[#0a0a0a] p-7 min-h-[210px] flex flex-col justify-between">
-              <div class="font-semibold text-base">Target turnaround</div>
-              <div>
-                <span class="text-6xl font-bold tracking-[-0.05em] leading-none">${slaHrs}h</span>
-                <span class="text-sm font-semibold ml-1">/ target SLA</span>
-              </div>
-            </div>
-            <div class="bg-[var(--ud-surface)] p-6">
-              <div class="font-semibold text-sm mb-3">What&rsquo;s included</div>
-              <ul class="ud-sq-list text-xs">
-                <li><span class="ud-sq-bullet"></span><span>Category: <strong>${esc(ui.draftCat || 'Choose above')}</strong></span></li>
-                <li><span class="ud-sq-bullet"></span><span>Unit: <strong>${esc(currentDept)}</strong></span></li>
-                <li><span class="ud-sq-bullet"></span><span>Priority: <strong>${esc(ui.draftPrio)}</strong></span></li>
-                <li><span class="ud-sq-bullet"></span><span>Live clarification thread &amp; CSAT</span></li>
-              </ul>
-            </div>
-          </div>
-        </aside>
+        </div>
       </div>
-    </div>`;
+    </section>
+
+    <section class="ud-rose-grid ud-arch-band py-12 sm:py-16">
+      <div class="max-w-[1240px] mx-auto px-4 sm:px-6">
+        <div id="duplicate-alert" role="alert" aria-live="polite" class="hidden mb-8 bg-[#c5f135] text-[#0a0a0a] rounded-3xl p-5 border border-[#0a0a0a]"></div>
+
+        <div class="grid lg:grid-cols-12 gap-7 items-start">
+          <form id="report-form" data-submit="report-submit" novalidate class="lg:col-span-8 space-y-7">
+
+            <div class="ud-chapter-card" data-ud-zoom>
+              <span class="ud-pin tl"></span>
+              <span class="ud-pin tr"></span>
+              <div class="flex items-start justify-between gap-4 mb-6 pb-4 border-b border-[var(--ud-line-soft)]">
+                <div>
+                  <span class="ud-coord">STAGE 01 // DOMAIN</span>
+                  <h2 class="text-xl sm:text-2xl font-semibold tracking-[-0.03em] mt-1">What needs fixing?</h2>
+                </div>
+                <span class="ud-chapter-num">01</span>
+              </div>
+              <div id="cat-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">${CATEGORIES.map((k, i) => catBtn(k, i)).join('')}</div>
+              <p id="e-cat" role="alert" aria-live="polite" class="hidden ud-err-text text-sm mt-3 font-medium">Please choose a category.</p>
+            </div>
+
+            <div class="ud-chapter-card" data-ud-zoom>
+              <div class="flex items-start justify-between gap-4 mb-6 pb-4 border-b border-[var(--ud-line-soft)]">
+                <div>
+                  <span class="ud-coord">STAGE 02 // RESPONSE WINDOW</span>
+                  <h2 class="text-xl sm:text-2xl font-semibold tracking-[-0.03em] mt-1">How urgent is it?</h2>
+                </div>
+                <span class="ud-chapter-num">02</span>
+              </div>
+              <div id="prio-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">${PRIORITIES.map(prioBtn).join('')}</div>
+            </div>
+
+            <div class="ud-chapter-card space-y-5" data-ud-zoom>
+              <span class="ud-pin bl"></span>
+              <span class="ud-pin br"></span>
+              <div class="flex items-start justify-between gap-4 pb-4 border-b border-[var(--ud-line-soft)]">
+                <div>
+                  <span class="ud-coord">STAGE 03 // COORDINATES &amp; PROOF</span>
+                  <h2 class="text-xl sm:text-2xl font-semibold tracking-[-0.03em] mt-1">Where &amp; what happened?</h2>
+                </div>
+                <span class="ud-chapter-num">03</span>
+              </div>
+
+              <div>
+                <label for="f-title" class="block ud-coord mb-1.5">Issue Summary</label>
+                <input id="f-title" data-input="report-typing" aria-describedby="e-title" class="field" maxlength="80" placeholder="e.g. Eduroam Wi-Fi dropping in Library Floor 2">
+                <p id="e-title" role="alert" aria-live="polite" class="hidden ud-err-text text-xs mt-1.5 font-medium">Title needs at least 5 characters.</p>
+              </div>
+
+              <div class="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="f-dept" class="block ud-coord mb-1.5">Assigned Department</label>
+                  <select id="f-dept" class="field cursor-pointer">
+                    ${DEPARTMENTS.map(d => `<option value="${d}" ${currentDept === d ? 'selected' : ''}>${d}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label for="f-loc" class="block ud-coord mb-1.5">Building &amp; Room</label>
+                  <input id="f-loc" data-input="report-typing" aria-describedby="e-loc" class="field" placeholder="e.g. Aryabhatta Block, LH-3">
+                  <p id="e-loc" role="alert" aria-live="polite" class="hidden ud-err-text text-xs mt-1.5 font-medium">Location is required.</p>
+                </div>
+              </div>
+
+              <div class="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="f-name" class="block ud-coord mb-1.5">Your Name</label>
+                  <input id="f-name" aria-describedby="e-name" class="field" placeholder="Full name" value="${esc(savedName)}">
+                  <p id="e-name" role="alert" aria-live="polite" class="hidden ud-err-text text-xs mt-1.5 font-medium">Contact name is required.</p>
+                </div>
+                <div>
+                  <label for="f-sid" class="block ud-coord mb-1.5">Student / Staff ID (optional)</label>
+                  <input id="f-sid" class="field" placeholder="e.g. 2024-CS-089">
+                </div>
+              </div>
+
+              <div>
+                <label for="f-desc" class="block ud-coord mb-1.5">Details</label>
+                <textarea id="f-desc" rows="4" maxlength="500" data-input="report-typing" aria-describedby="e-desc" class="field resize-none leading-relaxed" placeholder="Describe what happened, since when, and how many students are impacted..."></textarea>
+                <div class="flex justify-between mt-1.5">
+                  <p id="e-desc" role="alert" aria-live="polite" class="hidden ud-err-text text-xs font-medium">Description needs at least 10 characters.</p>
+                  <span class="text-xs text-[var(--ud-muted)] font-mono ml-auto"><span id="desc-count">0</span>/500</span>
+                </div>
+              </div>
+
+              <div>
+                <label class="block ud-coord mb-1.5">Photo Proof (optional)</label>
+                <input type="file" id="f-image-input" accept="image/*" class="hidden" data-change="image-upload">
+                <div id="image-dropzone" class="file-dropzone flex flex-col items-center justify-center gap-2.5" data-action="trigger-upload" tabindex="0" role="button" aria-label="Upload photo proof">
+                  <span class="ud-geo ud-geo-dome bg-[#c5f135]"><i data-lucide="camera" class="w-4 h-4"></i></span>
+                  <p class="text-sm font-semibold">Attach photo or snap from camera</p>
+                  <p class="text-xs text-[var(--ud-muted)]">Client-side compressed &middot; Works offline</p>
+                </div>
+                <div id="image-preview-wrap" class="hidden mt-3 relative inline-block">
+                  <img id="image-preview" src="" alt="Photo preview" class="w-48 h-32 object-cover rounded-2xl border border-[var(--ud-line)]">
+                  <button type="button" data-action="remove-image" aria-label="Remove image" class="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#0a0a0a] text-white flex items-center justify-center cursor-pointer">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="pt-6 border-t border-[var(--ud-line-soft)] flex flex-wrap items-center justify-between gap-4">
+                <span class="ud-coord">AUTO-DISPATCH + LIVE SLA LOOP</span>
+                ${loopSubmit('Submit request')}
+              </div>
+            </div>
+          </form>
+
+          <aside class="lg:col-span-4 space-y-4 lg:sticky lg:top-24" data-ud-zoom>
+            <div class="rounded-[26px] overflow-hidden border border-[var(--ud-line)] shadow-sm">
+              <div class="bg-[#c5f135] text-[#0a0a0a] p-7 min-h-[224px] flex flex-col justify-between relative overflow-hidden">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-[11px] font-bold uppercase tracking-wider">SLA TELEGRAPH</span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#0a0a0a]"></span>
+                </div>
+                <div class="my-4">
+                  <span id="report-sla-hrs" class="ud-big-num text-7xl">${slaHrs}h</span>
+                  <div class="text-xs font-semibold mt-1 opacity-80">target resolution window</div>
+                </div>
+                <div class="ud-handwritten text-xl">instant department ping</div>
+              </div>
+
+              <div class="bg-[var(--ud-surface)] text-[var(--ud-ink)] p-6 border-t border-[var(--ud-line)]">
+                <div class="ud-coord mb-3">LIVE ROUTING TICKET</div>
+                <ul class="space-y-2.5 text-xs">
+                  <li class="flex items-center justify-between py-1.5 border-b border-[var(--ud-line-soft)]"><span class="text-[var(--ud-muted)]">Domain</span><strong id="report-cat-label">${esc(ui.draftCat || 'Select stage 01')}</strong></li>
+                  <li class="flex items-center justify-between py-1.5 border-b border-[var(--ud-line-soft)]"><span class="text-[var(--ud-muted)]">Unit</span><strong id="report-dept-label" class="truncate max-w-[170px]">${esc(currentDept)}</strong></li>
+                  <li class="flex items-center justify-between py-1.5 border-b border-[var(--ud-line-soft)]"><span class="text-[var(--ud-muted)]">Priority</span><strong id="report-prio-label" class="px-2.5 py-0.5 rounded-full bg-[#c5f135] text-[#0a0a0a] font-semibold">${esc(ui.draftPrio)}</strong></li>
+                  <li class="flex items-center justify-between pt-1"><span class="text-[var(--ud-muted)]">Feedback</span><strong>Thread + CSAT</strong></li>
+                </ul>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>`;
   }
 
-  function catBtn(k) {
+  function catBtn(k, idx = 0) {
     const on = ui.draftCat === k.name;
-    const badge = CAT_PASTEL[k.name] || '#bce6fb';
-    return `<button type="button" data-action="pick-cat" data-cat="${k.name}" class="text-left rounded-2xl p-4 border transition-all cursor-pointer ${on ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'} flex flex-col justify-between min-h-[112px]">
-      <span class="ud-pastel-badge" style="background:${badge}">
-        <i data-lucide="${k.icon}" class="w-4 h-4"></i>
-      </span>
-      <div class="mt-3">
+    const num = String(idx + 1).padStart(2, '0');
+    return `<button type="button" data-action="pick-cat" data-cat="${k.name}" class="text-left rounded-2xl p-4 border transition-all cursor-pointer ${on ? 'ud-cat-active' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'} flex flex-col justify-between min-h-[126px] group">
+      <div class="flex items-start justify-between gap-2 w-full">
+        ${geoBadge(k.name, k.icon)}
+        <span class="inline-flex items-center gap-1.5">${on ? '<span class="px-2 py-0.5 rounded-full bg-[#c5f135] text-[#0a0a0a] font-mono text-[9.5px] font-bold">SELECTED</span>' : ''}<span class="font-mono text-[11px] opacity-55">${num}</span></span>
+      </div>
+      <div class="mt-4">
         <div class="text-sm font-semibold tracking-tight">${k.name}</div>
-        <div class="text-[11px] ${on ? 'text-white/70' : 'text-[var(--ud-muted)]'} mt-0.5 line-clamp-1">${k.desc}</div>
+        <div class="text-[11px] text-[var(--ud-muted)] mt-0.5 line-clamp-1">${k.desc}</div>
       </div>
     </button>`;
   }
 
   function prioBtn(p) {
     const on = ui.draftPrio === p;
-    return `<button type="button" data-action="pick-prio" data-prio="${p}" class="rounded-full py-3 px-4 text-sm font-semibold border transition-all cursor-pointer ${on ? 'bg-[#c5f135] text-[#0a0a0a] border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'}">${p}</button>`;
+    const hrs = SLA_HOURS[p] || 24;
+    return `<button type="button" data-action="pick-prio" data-prio="${p}" class="rounded-2xl py-3.5 px-4 text-left border transition-all cursor-pointer flex flex-col justify-between min-h-[82px] ${on ? 'bg-[#c5f135] text-[#0a0a0a] border-[#0a0a0a] shadow-sm' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'}">
+      <span class="font-mono text-[10.5px] uppercase opacity-65">${hrs}h SLA</span>
+      <span class="text-base font-semibold tracking-tight">${p}</span>
+    </button>`;
   }
 
-  /* ---------- PAGE 3: TRACK REQUESTS (#/requests) ---------- */
+  /* ---------- PAGE 3: TRACK REQUESTS (#/requests) — Asymmetric Blueprint & Live Radar ---------- */
   function pageRequests() {
-    const zoneColors = ['#bce6fb', '#a4bba3', '#c5f135', '#f0be78', '#fa875a', '#dff458'];
-    return `${heading('Track campus requests', 'Monitor live building health, SLA timers, and resolution updates across every zone.', loopCta('New request', '#/report'), 'live campus loop')}
+    const c = counts();
+    const zoneSpecs = [
+      { span: 'lg:col-span-5 sm:col-span-3 col-span-2', shape: 'dome', color: '#bce6fb', code: 'Z-01' },
+      { span: 'lg:col-span-4 sm:col-span-3 col-span-2', shape: 'diamond', color: '#a4bba3', code: 'Z-02' },
+      { span: 'lg:col-span-3 sm:col-span-2 col-span-2', shape: 'circle', color: '#c5f135', code: 'Z-03' },
+      { span: 'lg:col-span-4 sm:col-span-2 col-span-2', shape: 'notch', color: '#f0be78', code: 'Z-04' },
+      { span: 'lg:col-span-3 sm:col-span-2 col-span-2', shape: 'pill', color: '#fa875a', code: 'Z-05' },
+      { span: 'lg:col-span-3 sm:col-span-3 col-span-2', shape: 'leaf', color: '#dff458', code: 'Z-06' }
+    ];
 
-    <!-- Campus Facility Matrix -->
-    <div class="mb-8">
-      <div class="flex items-center justify-between mb-3">
-        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)]">Campus Facility Matrix</span>
-        ${ui.filterZone !== 'ALL' ? `<button type="button" data-action="clear-zone" class="text-xs font-semibold underline cursor-pointer bg-transparent border-none text-[var(--ud-ink)]">Clear building filter &times;</button>` : `<span class="ud-handwritten text-lg text-[var(--ud-muted)]">click any zone to filter</span>`}
-      </div>
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        ${CAMPUS_ZONES.map((z, idx) => {
+    const renderZoneCell = (idx) => {
+      const z = CAMPUS_ZONES[idx];
+      const spec = zoneSpecs[idx];
       const zoneTickets = tickets.filter(t => t.location.toLowerCase().includes(z.match));
       const urgent = zoneTickets.filter(t => t.priority === 'Urgent' && t.status !== 'Resolved').length;
       const open = zoneTickets.filter(t => t.status !== 'Resolved').length;
       const isSel = ui.filterZone === z.id;
       const dot = urgent > 0 ? 'bg-[#fa875a]' : open > 0 ? 'bg-[#f0be78]' : 'bg-[#a4bba3]';
-      return `<button type="button" data-action="set-zone" data-zone="${z.id}" class="building-card text-left ${isSel ? 'active' : ''}">
-            <div class="flex items-center justify-between mb-3">
-              <span class="ud-pastel-badge !w-7 !h-7" style="background:${zoneColors[idx % zoneColors.length]}"><i data-lucide="${z.icon}" class="w-3.5 h-3.5"></i></span>
-              <span class="w-2.5 h-2.5 rounded-full ${dot} border border-black/15"></span>
+      const statusTxt = urgent > 0 ? `${urgent} urgent` : open > 0 ? 'active queue' : 'all clear';
+
+      return `<div class="ud-zone-cell ${spec.span}">
+        <button type="button" data-action="set-zone" data-zone="${z.id}" class="ud-zone-tile building-card ${isSel ? 'active' : ''}">
+          <div class="flex items-start justify-between gap-2 w-full">
+            <span class="ud-geo ud-geo-${spec.shape}" style="background:${spec.color}">
+              <i data-lucide="${z.icon}" class="w-4 h-4"></i>
+            </span>
+            <div class="flex items-center gap-2">
+              <span class="ud-coord">${spec.code}</span>
+              <span class="w-2.5 h-2.5 rounded-full ${dot} border border-black/20"></span>
             </div>
-            <div class="font-semibold text-xs truncate">${z.name}</div>
-            <div class="text-xl font-semibold tracking-tight mt-1">${open} <span class="text-[11px] font-normal opacity-70">open</span></div>
-          </button>`;
-    }).join('')}
-      </div>
-    </div>
+          </div>
 
-    <div class="ud-surface-card p-3.5 sm:p-4 mb-5 grid gap-3 lg:grid-cols-[1fr_auto_auto_auto]">
-      <div class="relative flex items-center">
-        <i data-lucide="search" class="w-4 h-4 text-[var(--ud-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-        <input id="q" data-input="search-requests" class="field !pl-11 !py-2.5" placeholder="Search ticket ID (CC-101), title, building, or department..." value="${esc(ui.q)}">
-      </div>
-      <select class="field lg:w-44 !py-2.5" data-change="filter-cat"><option value="ALL">All categories</option>${CATEGORIES.map(k => `<option ${ui.filterCat === k.name ? 'selected' : ''}>${k.name}</option>`).join('')}</select>
-      <select class="field lg:w-52 !py-2.5" data-change="filter-dept"><option value="ALL">All departments</option>${DEPARTMENTS.map(d => `<option ${ui.filterDept === d ? 'selected' : ''}>${d}</option>`).join('')}</select>
-      <select class="field lg:w-40 !py-2.5" data-change="sort-requests"><option value="new" ${ui.sort === 'new' ? 'selected' : ''}>Newest first</option><option value="votes" ${ui.sort === 'votes' ? 'selected' : ''}>Most affected</option><option value="prio" ${ui.sort === 'prio' ? 'selected' : ''}>Highest priority</option></select>
-    </div>
+          <div class="pt-5 flex items-end justify-between gap-3 w-full">
+            <div class="min-w-0">
+              <div class="font-semibold text-sm sm:text-[15px] tracking-tight truncate">${z.name}</div>
+              <div class="ud-zone-sub text-[11px] text-[var(--ud-muted)] font-mono mt-0.5">${statusTxt}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="ud-big-num text-3xl sm:text-4xl">${open}</span>
+              <span class="block text-[10px] font-mono uppercase opacity-65">open</span>
+            </div>
+          </div>
+        </button>
+      </div>`;
+    };
 
-    <div id="status-tabs" class="flex gap-2 overflow-x-auto pb-2 mb-5"></div>
-    <div id="req-list" class="grid gap-3"></div>`;
+    return `
+    <section class="ud-arch-band">
+      <div class="ud-arch-rail px-5 sm:px-10 pt-10 pb-12 relative">
+        <span class="ud-pin bl"></span>
+        <span class="ud-pin br"></span>
+
+        <div class="grid lg:grid-cols-12 gap-8 items-end">
+          <div class="lg:col-span-7">
+            <div class="flex items-center gap-3 mb-3">
+              <span class="ud-coord">CAMPUS TELEMETRY // 06 ZONES</span>
+              <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">live campus loop</span>
+            </div>
+            <h1 class="ud-sub-h1">Every request,<br>mapped in motion.</h1>
+          </div>
+
+          <div class="lg:col-span-5 flex flex-col sm:flex-row lg:flex-col items-start sm:items-end lg:items-end justify-between gap-5">
+            <div class="flex items-center gap-6">
+              <div>
+                <div class="ud-big-num text-4xl sm:text-5xl">${c.open}</div>
+                <div class="ud-coord mt-1">OPEN NOW</div>
+              </div>
+              <div class="h-10 w-px bg-[var(--ud-line)]"></div>
+              <div>
+                <div class="ud-big-num text-4xl sm:text-5xl">${c.prog}</div>
+                <div class="ud-coord mt-1">DISPATCHED</div>
+              </div>
+              <div class="h-10 w-px bg-[var(--ud-line)]"></div>
+              <div>
+                <div class="ud-big-num text-4xl sm:text-5xl">${c.done}</div>
+                <div class="ud-coord mt-1">RESOLVED</div>
+              </div>
+            </div>
+            <div>${loopCta('New request', '#/report')}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ud-rose-grid ud-arch-band py-12 sm:py-16">
+      <div class="max-w-[1240px] mx-auto px-3 sm:px-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 px-1">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2 h-2 bg-[var(--ud-ink)] inline-block"></span>
+            <span class="ud-coord">ARCHITECTURAL FACILITY MATRIX — SELECT A SECTOR</span>
+          </div>
+          ${ui.filterZone !== 'ALL'
+            ? `<button type="button" data-action="clear-zone" class="px-3.5 py-1.5 rounded-full bg-[#c5f135] text-[#0a0a0a] border border-[#0a0a0a] text-xs font-semibold cursor-pointer">Active sector filter &times; Reset</button>`
+            : `<span class="ud-handwritten text-xl text-[var(--ud-muted)]">click any sculptural tile to isolate</span>`}
+        </div>
+
+        <div class="relative border-t border-l border-[var(--ud-line)] bg-[var(--ud-surface)]" data-ud-zoom>
+          <span class="ud-pin tl"></span>
+          <span class="ud-pin tr"></span>
+          <span class="ud-pin bl"></span>
+          <span class="ud-pin br"></span>
+
+          <div class="ud-zone-bento">
+            ${renderZoneCell(0)}
+            ${renderZoneCell(1)}
+            ${renderZoneCell(2)}
+
+            <div class="ud-zone-cell ud-radar-cell lg:col-span-2 sm:col-span-6 col-span-2 hidden lg:flex flex-col justify-between p-5">
+              <span class="ud-coord">RADAR SYNC</span>
+              <div class="my-auto flex items-center justify-center py-2">
+                <svg class="w-14 h-14 text-[var(--ud-ink)]" data-ud-spin="220" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <circle cx="32" cy="32" r="24" stroke="currentColor" stroke-width="2" stroke-dasharray="5 5"/>
+                  <circle cx="32" cy="32" r="9" fill="#fa875a"/>
+                </svg>
+              </div>
+              <span class="font-mono text-[11px] font-semibold">${c.total} TRACKED</span>
+            </div>
+            ${renderZoneCell(3)}
+            ${renderZoneCell(4)}
+            ${renderZoneCell(5)}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="py-12 sm:py-16 px-4 sm:px-6 max-w-[1240px] mx-auto">
+      <div class="ud-command-dock mb-8" data-ud-zoom>
+        <div class="grid gap-2.5 lg:grid-cols-[1fr_auto_auto_auto] items-center">
+          <div class="relative flex items-center">
+            <i data-lucide="search" class="w-4 h-4 text-[var(--ud-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="q" data-input="search-requests" class="ud-pill-field w-full !pl-11" placeholder="Search ticket ID (CC-101), room, title, or unit... (Press /)" value="${esc(ui.q)}">
+          </div>
+          <select class="ud-pill-field lg:w-44 cursor-pointer" data-change="filter-cat"><option value="ALL">All categories</option>${CATEGORIES.map(k => `<option ${ui.filterCat === k.name ? 'selected' : ''}>${k.name}</option>`).join('')}</select>
+          <select class="ud-pill-field lg:w-52 cursor-pointer" data-change="filter-dept"><option value="ALL">All departments</option>${DEPARTMENTS.map(d => `<option ${ui.filterDept === d ? 'selected' : ''}>${d}</option>`).join('')}</select>
+          <select class="ud-pill-field lg:w-40 cursor-pointer" data-change="sort-requests"><option value="new" ${ui.sort === 'new' ? 'selected' : ''}>Newest first</option><option value="votes" ${ui.sort === 'votes' ? 'selected' : ''}>Most affected</option><option value="prio" ${ui.sort === 'prio' ? 'selected' : ''}>Highest priority</option></select>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 mt-3 pt-3 border-t border-[var(--ud-line-soft)]">
+          <div id="status-tabs" class="flex gap-2 overflow-x-auto pb-0.5"></div>
+          <span class="ud-coord hidden sm:inline pr-2">SCROLL TO ZOOM DOSSIERS</span>
+        </div>
+      </div>
+
+      <div id="req-list" class="ud-ledger-grid"></div>
+    </section>`;
   }
 
   function renderRequestList() {
@@ -1458,42 +1640,64 @@ const App = (() => {
     const tabs = [['ALL', 'All', c.total], ['Open', 'Open', c.open], ['In Progress', 'In Progress', c.prog], ['Resolved', 'Resolved', c.done]];
     const tabsEl = $('status-tabs');
     if (tabsEl) {
-      tabsEl.innerHTML = tabs.map(([v, l, n]) => `<button type="button" data-action="set-status" data-status="${v}" class="shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${ui.filterStatus === v ? 'bg-[#0a0a0a] text-white border border-[#0a0a0a]' : 'bg-[var(--ud-surface)] border border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'}">${l} <span class="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-mono ${ui.filterStatus === v ? 'bg-[#c5f135] text-[#0a0a0a]' : 'bg-[var(--ud-canvas)]'}">${n}</span></button>`).join('');
+      tabsEl.innerHTML = tabs.map(([v, l, n]) => `<button type="button" data-action="set-status" data-status="${v}" class="shrink-0 rounded-full px-4 py-2 text-xs font-semibold border transition-all cursor-pointer ${ui.filterStatus === v ? 'bg-[#c5f135] text-[#0a0a0a] border-[#0a0a0a]' : 'bg-[var(--ud-surface)] border-[var(--ud-line)] text-[var(--ud-ink)] hover:border-[var(--ud-ink)]'}">${l} <span class="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-mono ${ui.filterStatus === v ? 'bg-[#0a0a0a]/12 text-[#0a0a0a]' : 'bg-[var(--ud-canvas)] text-[var(--ud-ink)]'}">${n}</span></button>`).join('');
     }
     const listEl = $('req-list');
     if (listEl) {
-      listEl.innerHTML = list.length ? list.map(ticketRow).join('') : `<div class="ud-surface-card p-12 text-center"><span class="ud-pastel-badge bg-[#c5f135] mx-auto mb-3"><i data-lucide="inbox" class="w-4 h-4"></i></span><div class="font-semibold text-xl">No matching requests</div><p class="text-sm text-[var(--ud-muted)] mt-1 max-w-sm mx-auto">Try clearing your filters or submit a new campus issue.</p><div class="mt-5 flex justify-center">${loopCta('Report an issue', '#/report')}</div></div>`;
+      listEl.innerHTML = list.length
+        ? list.map((t, idx) => ticketRow(t, idx)).join('')
+        : `<div class="ud-ledger-span-12 ud-chapter-card p-14 text-center"><span class="ud-geo ud-geo-circle bg-[#c5f135] mx-auto mb-4"><i data-lucide="inbox" class="w-4 h-4"></i></span><div class="font-semibold text-2xl tracking-tight">No matching requests in this sector</div><p class="text-sm text-[var(--ud-muted)] mt-1.5 max-w-sm mx-auto">Reset your active filters or open a fresh campus dispatch.</p><div class="mt-6 flex justify-center">${loopCta('Report an issue', '#/report')}</div></div>`;
     }
     lucide.createIcons();
+    if (window.UnideskMotion) {
+      if (window.UnideskMotion.mountList) window.UnideskMotion.mountList();
+      else window.UnideskMotion.refresh();
+    }
   }
 
-  /* ---------- PAGE 4: TICKET DETAIL (#/ticket/:id) ---------- */
+  function renderTicketStepperInner(idx) {
+    const labels = ['01 // LOGGED', '02 // DISPATCHED', '03 // RESOLVED'];
+    return `<div class="grid sm:grid-cols-3 gap-4 relative">
+      ${[0, 1, 2].map(i => `
+        <div class="rounded-2xl p-4 border transition-all ${i <= idx ? 'ud-step-done' : 'ud-step-pending'} flex items-center gap-3.5">
+          <div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${i <= idx ? 'bg-[#c5f135] text-[#0a0a0a] border border-[#0a0a0a]' : 'bg-[var(--ud-surface)] border border-[var(--ud-line)] text-[var(--ud-muted)]'}">
+            <i data-lucide="${i <= idx ? 'check' : 'circle'}" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="ud-coord">${labels[i]}</div>
+            <div class="font-semibold text-sm mt-0.5">${STATUSES[i]}</div>
+          </div>
+        </div>
+      `).join('')}
+    </div>`;
+  }
+
+  /* ---------- PAGE 4: TICKET DETAIL (#/ticket/:id) — Architectural Dossier & Dark Runway ---------- */
   function pageTicket(id) {
     const t = tickets.find(x => x.id === id);
-    if (!t) return `<div class="ud-surface-card p-12 text-center"><div class="font-semibold text-2xl mb-2">Ticket not found</div><p class="text-[var(--ud-muted)] mb-6 text-sm">Could not find ticket ID ${esc(id)}.</p><a href="#/requests" class="btn-primary">Back to requests</a></div>`;
+    if (!t) return `<div class="max-w-3xl mx-auto py-20 px-4"><div class="ud-chapter-card p-12 text-center"><div class="font-semibold text-2xl mb-2">Ticket not found</div><p class="text-[var(--ud-muted)] mb-6 text-sm">Could not find ticket ID ${esc(id)}.</p><a href="#/requests" class="btn-primary">Back to requests</a></div></div>`;
     const idx = STATUSES.indexOf(t.status);
     const sla = getSlaInfo(t);
     const comments = t.comments || [];
-    const badgeColor = CAT_PASTEL[t.category] || '#bce6fb';
 
-    const staffActions = isStaff() ? `<div id="staff-action-box" class="ud-surface-card p-6 mt-5 space-y-4 border-2 border-[#c5f135]">
+    const staffActions = isStaff() ? `<div id="staff-action-box" class="ud-chapter-card mt-6 space-y-4 border-2 border-[#c5f135]" data-ud-zoom>
       <div class="flex items-center justify-between text-xs font-mono uppercase font-semibold">
-        <span>▪ Staff Dispatch Controls</span>
-        <span class="px-2 py-0.5 rounded-full bg-[#c5f135] text-[#0a0a0a]">Staff Active</span>
+        <span>▪ Staff Dispatch Console</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-[#c5f135] text-[#0a0a0a]">Staff Active</span>
       </div>
       <div>
-        <label class="block text-xs font-semibold text-[var(--ud-muted)] mb-2">Progression Status</label>
-        <div class="flex flex-wrap gap-2">${STATUSES.map(s => `<button type="button" data-action="set-ticket-status" data-id="${t.id}" data-status="${s}" class="rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer transition-all ${t.status === s ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)]'}">${s}</button>`).join('')}</div>
+        <label class="block ud-coord mb-2">Progression Status</label>
+        <div class="flex flex-wrap gap-2">${STATUSES.map(s => `<button type="button" data-action="set-ticket-status" data-id="${t.id}" data-status="${s}" class="rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer transition-all ${t.status === s ? 'bg-[#c5f135] text-[#0a0a0a] border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)]'}">${s}</button>`).join('')}</div>
       </div>
       <div class="grid sm:grid-cols-2 gap-4 pt-1">
         <div>
-          <label for="assign-select-${t.id}" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1.5">Lead Technician</label>
+          <label for="assign-select-${t.id}" class="block ud-coord mb-1.5">Lead Technician</label>
           <select id="assign-select-${t.id}" class="field !py-2.5 text-sm" data-change="assign-ticket" data-id="${t.id}">
             ${TECHNICIANS.map(tech => `<option value="${tech}" ${t.assignee === tech ? 'selected' : ''}>${tech}</option>`).join('')}
           </select>
         </div>
         <div>
-          <label for="staff-note" class="block text-xs font-semibold text-[var(--ud-muted)] mb-1.5">Dispatch Note</label>
+          <label for="staff-note" class="block ud-coord mb-1.5">Dispatch Note</label>
           <input id="staff-note" class="field !py-2.5 text-sm" placeholder="e.g. Dispatched technician to room">
         </div>
       </div>
@@ -1503,244 +1707,386 @@ const App = (() => {
     if (t.status === 'Resolved') {
       const currentRating = t.rating || 0;
       const feedbackTags = ['Fast turnaround', 'High quality fix', 'Clear updates', 'Cleaned area'];
-      csatHtml = `<div class="rounded-3xl bg-[#c5f135] text-[#0a0a0a] p-6 mt-5 border border-black/10">
+      csatHtml = `<div class="rounded-[26px] bg-[#c5f135] text-[#0a0a0a] p-7 mt-6 border border-[#0a0a0a]" data-ud-zoom>
         <div class="flex items-center justify-between mb-2">
-          <span class="ud-handwritten text-xl">resolution feedback</span>
+          <span class="ud-handwritten text-2xl">resolution feedback</span>
           <span id="csat-rated-badge" class="${currentRating > 0 ? '' : 'hidden'} text-xs font-mono font-bold bg-[#0a0a0a] text-white px-2.5 py-0.5 rounded-full">Rated ${currentRating}.0 / 5.0</span>
         </div>
-        <h3 class="text-lg font-semibold mb-1">How was this campus fix?</h3>
+        <h3 class="text-xl font-semibold tracking-tight mb-1">How was this campus fix?</h3>
         <div id="csat-stars" class="flex items-center gap-2.5 my-3">
           ${[1, 2, 3, 4, 5].map(star => `<button type="button" data-action="rate-ticket" data-id="${t.id}" data-stars="${star}" class="star-btn text-3xl ${currentRating >= star ? 'active' : ''}" title="Rate ${star}">★</button>`).join('')}
         </div>
-        <div class="flex flex-wrap gap-2 pt-2 border-t border-black/10">
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-black/15">
           ${feedbackTags.map(tag => {
         const hasTag = Array.isArray(t.feedback) && t.feedback.includes(tag);
-        return `<button type="button" data-action="toggle-tag" data-id="${t.id}" data-tag="${tag}" class="text-xs px-3 py-1.5 rounded-full border cursor-pointer transition-all ${hasTag ? 'bg-[#0a0a0a] border-[#0a0a0a] text-white font-semibold' : 'bg-white/70 border-black/15 text-[#0a0a0a]'}">${tag}</button>`;
+        return `<button type="button" data-action="toggle-tag" data-id="${t.id}" data-tag="${tag}" class="text-xs px-3.5 py-1.5 rounded-full border cursor-pointer transition-all ${hasTag ? 'bg-[#0a0a0a] border-[#0a0a0a] text-white font-semibold' : 'bg-white/75 border-black/15 text-[#0a0a0a]'}">${tag}</button>`;
       }).join('')}
         </div>
       </div>`;
     }
 
-    return `<a href="#/requests" class="inline-flex items-center gap-2 text-sm font-medium text-[var(--ud-muted)] hover:text-[var(--ud-ink)] no-underline mb-6"><i data-lucide="arrow-left" class="w-4 h-4"></i>All campus requests</a>
-    <div class="grid lg:grid-cols-3 gap-6">
-      <div class="lg:col-span-2">
-        <div class="ud-surface-card p-6 sm:p-8">
-          <div class="flex flex-wrap gap-2 items-center mb-4">
-            <span class="ud-pastel-badge" style="background:${badgeColor}"><i data-lucide="${catIcon(t.category)}" class="w-4 h-4"></i></span>
-            <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--ud-canvas)] border border-[var(--ud-line)]">${t.id}</span>
-            <span class="chip bg-[var(--ud-canvas)]">${esc(t.category)}</span>
+    return `
+    <section class="ud-arch-band">
+      <div class="ud-arch-rail px-5 sm:px-10 pt-8 pb-10">
+        <span class="ud-pin bl"></span>
+        <span class="ud-pin br"></span>
+
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <a href="#/requests" class="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[var(--ud-muted)] hover:text-[var(--ud-ink)] no-underline"><i data-lucide="arrow-left" class="w-4 h-4"></i>Back to radar</a>
+          <div class="flex flex-wrap items-center gap-2">
             ${prioChip(t.priority)}
             <span id="ticket-sla" class="sla-pill ${sla.cls}"><i data-lucide="${sla.icon}" class="w-3 h-3"></i>${sla.text}</span>
             <span id="ticket-status-chip">${statusChip(t.status)}</span>
           </div>
-
-          <h1 class="text-2xl sm:text-4xl font-semibold tracking-[-0.035em] leading-tight">${esc(t.title)}</h1>
-          <p class="text-[var(--ud-muted)] mt-3 leading-relaxed whitespace-pre-line text-base">${esc(t.description)}</p>
-
-          ${t.image ? `<div class="mt-6 pt-5 border-t border-[var(--ud-line-soft)]">
-            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-2.5">Attached Photo Proof</div>
-            <div class="relative group max-w-sm rounded-2xl overflow-hidden border border-[var(--ud-line)] cursor-pointer" data-action="zoom-ticket" data-id="${t.id}" tabindex="0" role="button" aria-label="Enlarge image attachment">
-              <img src="${t.image}" alt="Attachment for ${t.id}" class="w-full h-48 object-cover transition duration-300 group-hover:scale-105">
-            </div>
-          </div>` : ''}
-
-          <div class="grid sm:grid-cols-4 gap-4 mt-7 pt-5 border-t border-[var(--ud-line-soft)] text-xs">
-            <div><div class="text-[var(--ud-muted)] uppercase mb-1">Department</div><div class="font-semibold">${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</div></div>
-            <div><div class="text-[var(--ud-muted)] uppercase mb-1">Location</div><div class="font-semibold">${esc(t.location)}</div></div>
-            <div><div class="text-[var(--ud-muted)] uppercase mb-1">Reporter</div><div class="font-semibold">${esc(t.contactName)}${t.studentId ? ` (${esc(t.studentId)})` : ''}</div></div>
-            <div><div class="text-[var(--ud-muted)] uppercase mb-1">Logged</div><div class="font-semibold">${fmt(t.createdAt)}</div></div>
-          </div>
         </div>
 
-        <!-- 3-Step Progression Stepper -->
-        <div id="ticket-stepper" class="ud-surface-card p-6 mt-5">
-          <div class="flex items-start">${[0, 1, 2].map(i => `<div class="flex-1 flex flex-col items-center text-center gap-2 relative">${i > 0 ? `<div class="absolute top-4 right-1/2 w-full h-0.5 ${i <= idx ? 'bg-[#0a0a0a]' : 'bg-[var(--ud-line)]'}"></div>` : ''}<div class="relative z-10 w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${i <= idx ? 'bg-[#c5f135] text-[#0a0a0a] border border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] text-[var(--ud-muted)] border border-[var(--ud-line)]'}"><i data-lucide="${i <= idx ? 'check' : 'circle'}" class="w-3.5 h-3.5"></i></div><span class="text-xs font-semibold">${STATUSES[i]}</span></div>`).join('')}</div>
-        </div>
-
-        ${staffActions}
-        ${csatHtml}
-
-        <!-- Direct Discussion Thread -->
-        <div class="ud-surface-card p-6 sm:p-8 mt-5">
-          <div class="flex items-center justify-between mb-5 pb-3 border-b border-[var(--ud-line-soft)]">
-            <span class="font-semibold text-base">Clarifications &amp; updates</span>
-            <span id="comments-count" class="text-xs text-[var(--ud-muted)] font-mono">${comments.length} message${comments.length === 1 ? '' : 's'}</span>
-          </div>
-
-          <div id="comments-list" class="space-y-3 mb-5">
-            ${comments.length ? comments.map(c => `
-              <div class="rounded-2xl p-4 border ${c.role === 'staff' ? 'bg-[#c5f135]/35 border-black/15 ml-4' : 'bg-[var(--ud-canvas)] border-[var(--ud-line-soft)] mr-4'}">
-                <div class="flex items-center justify-between gap-2 mb-1.5">
-                  <div class="flex items-center gap-2">
-                    <span class="font-semibold text-xs">${esc(c.author)}</span>
-                    <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${c.role === 'staff' ? 'bg-[#0a0a0a] text-white' : 'bg-white border border-black/10 text-[#0a0a0a]'}">${c.role === 'staff' ? 'Staff' : 'Student'}</span>
-                  </div>
-                  <span class="text-[11px] text-[var(--ud-muted)] font-mono">${timeAgo(c.at)}</span>
-                </div>
-                <p class="text-sm leading-relaxed">${esc(c.text)}</p>
+        <div class="grid lg:grid-cols-12 gap-6 items-end">
+          <div class="lg:col-span-8">
+            <div class="flex items-center gap-3 mb-3">
+              ${geoBadge(t.category, catIcon(t.category), 'ud-geo-lg')}
+              <div>
+                <div class="ud-big-num text-3xl sm:text-4xl">${t.id}</div>
+                <div class="ud-coord">${esc(t.category)} // ${esc(t.department || DEPT_MAP[t.category] || 'General Admin')}</div>
               </div>
-            `).join('') : `<p class="comments-empty text-sm text-[var(--ud-muted)] py-2">No notes yet. Add room access details or ask for an ETA below.</p>`}
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-semibold tracking-[-0.04em] leading-[1.05] mt-2">${esc(t.title)}</h1>
           </div>
 
-          <form id="comment-form" data-submit="comment-submit" data-id="${t.id}" class="flex flex-col sm:flex-row gap-2.5 pt-2">
-            <input id="c-author" class="field sm:!w-44 !py-2.5 text-sm shrink-0" placeholder="Your name" value="${esc(localStorage.getItem('unidesk_name') || (isStaff() ? 'Campus Staff' : ''))}">
-            <input id="c-text" class="field !py-2.5 text-sm flex-1" placeholder="Write an update or question..." required>
-            <button type="submit" class="btn-primary !py-2.5 !px-5 text-sm shrink-0">Post</button>
-          </form>
+          <div class="lg:col-span-4 grid grid-cols-2 gap-3 text-xs border-t lg:border-t-0 lg:border-l border-[var(--ud-line)] pt-4 lg:pt-0 lg:pl-6">
+            <div><div class="ud-coord mb-1">LOCATION</div><div class="font-semibold text-sm">${esc(t.location)}</div></div>
+            <div><div class="ud-coord mb-1">REPORTER</div><div class="font-semibold text-sm">${esc(t.contactName)}${t.studentId ? ` (${esc(t.studentId)})` : ''}</div></div>
+            <div class="col-span-2 pt-2 border-t border-[var(--ud-line-soft)]"><div class="ud-coord mb-0.5">LOGGED TIMESTAMP</div><div class="font-mono text-xs">${fmt(t.createdAt)}</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="max-w-[1240px] mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
+      <div class="ud-portal-stage" data-ud-portal>
+        <div class="ud-portal-frame">
+          <span class="ud-pin tl"></span>
+          <span class="ud-pin tr"></span>
+          <span class="ud-pin bl"></span>
+          <span class="ud-pin br"></span>
+          <div class="flex items-center justify-between mb-4">
+            <span class="ud-coord">RESOLUTION RUNWAY // LIVE STATE</span>
+            <span class="ud-handwritten text-xl text-[var(--ud-muted)]">real-time loop</span>
+          </div>
+          <div id="ticket-stepper">${renderTicketStepperInner(idx)}</div>
         </div>
       </div>
 
-      <aside class="space-y-4">
-        <div class="ud-surface-card p-6">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-3">Assigned Technician</div>
-          <div class="flex items-center gap-3">
-            <span class="ud-pastel-badge bg-[#bce6fb]"><i data-lucide="user-check" class="w-4 h-4"></i></span>
-            <div>
-              <div id="ticket-assignee" class="font-semibold text-sm">${esc(t.assignee || 'Unassigned')}</div>
-              <div class="text-xs text-[var(--ud-muted)]">${esc(t.department || 'Campus Operations')}</div>
+      <div class="grid lg:grid-cols-12 gap-7 items-start">
+        <div class="lg:col-span-7">
+          <div class="ud-chapter-card" data-ud-zoom>
+            <span class="ud-coord">FIELD REPORT // DESCRIPTION</span>
+            <p class="text-[var(--ud-ink)] mt-3 leading-relaxed whitespace-pre-line text-base sm:text-lg">${esc(t.description)}</p>
+
+            ${t.image ? `<div class="mt-6 pt-6 border-t border-[var(--ud-line-soft)]">
+              <div class="ud-coord mb-3">ATTACHED PHOTO PROOF — CLICK TO ENLARGE</div>
+              <div class="relative group max-w-md rounded-2xl overflow-hidden border border-[var(--ud-line)] cursor-pointer" data-action="zoom-ticket" data-id="${t.id}" tabindex="0" role="button" aria-label="Enlarge image attachment">
+                <img src="${t.image}" alt="Attachment for ${t.id}" class="w-full h-56 object-cover transition duration-300 group-hover:scale-105">
+              </div>
+            </div>` : ''}
+          </div>
+
+          ${staffActions}
+          ${csatHtml}
+
+          <div class="ud-chapter-card mt-6" data-ud-zoom>
+            <div class="flex items-center justify-between mb-5 pb-3 border-b border-[var(--ud-line-soft)]">
+              <div>
+                <span class="ud-coord">LIVE CHANNEL</span>
+                <h3 class="font-semibold text-lg tracking-tight">Clarifications &amp; updates</h3>
+              </div>
+              <span id="comments-count" class="text-xs text-[var(--ud-muted)] font-mono">${comments.length} message${comments.length === 1 ? '' : 's'}</span>
             </div>
+
+            <div id="comments-list" class="space-y-3 mb-5">
+              ${comments.length ? comments.map(c => `
+                <div class="rounded-2xl p-4 border ${c.role === 'staff' ? 'ud-comment-staff ml-4' : 'bg-[var(--ud-canvas)] border-[var(--ud-line-soft)] mr-4'}">
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <div class="flex items-center gap-2">
+                      <span class="font-semibold text-xs">${esc(c.author)}</span>
+                      <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${c.role === 'staff' ? 'ud-on' : 'bg-[var(--ud-surface)] border border-[var(--ud-line)] text-[var(--ud-ink)]'}">${c.role === 'staff' ? 'Staff' : 'Student'}</span>
+                    </div>
+                    <span class="text-[11px] text-[var(--ud-muted)] font-mono">${timeAgo(c.at)}</span>
+                  </div>
+                  <p class="text-sm leading-relaxed">${esc(c.text)}</p>
+                </div>
+              `).join('') : `<p class="comments-empty text-sm text-[var(--ud-muted)] py-2">No notes yet. Add room access details or ask for an ETA below.</p>`}
+            </div>
+
+            <form id="comment-form" data-submit="comment-submit" data-id="${t.id}" class="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <input id="c-author" class="field sm:!w-44 !py-2.5 text-sm shrink-0" placeholder="Your name" value="${esc(localStorage.getItem('unidesk_name') || (isStaff() ? 'Campus Staff' : ''))}">
+              <input id="c-text" class="field !py-2.5 text-sm flex-1" placeholder="Write an update or question..." required>
+              <button type="submit" class="btn-primary !py-2.5 !px-5 text-sm shrink-0">Post</button>
+            </form>
           </div>
         </div>
 
-        <div class="rounded-3xl bg-[#bce6fb] text-[#0a0a0a] p-6">
-          <div class="font-semibold text-base mb-1">Impacted by this issue?</div>
-          <p class="text-xs text-[#0a0a0a]/75 mb-4 leading-relaxed">Signal campus-wide impact so technicians prioritize it faster.</p>
-          <button type="button" data-action="upvote" data-id="${t.id}" class="w-full py-2.5 px-4 rounded-full bg-[#0a0a0a] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors"><i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i>+1 Affected &middot; ${t.upvotes}</button>
-        </div>
+        <aside class="lg:col-span-5 space-y-5">
+          <div class="rounded-[26px] bg-[#bce6fb] text-[#0a0a0a] p-7 border border-black/10 relative overflow-hidden" data-ud-zoom>
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-mono text-[10.5px] font-bold uppercase tracking-widest">CAMPUS IMPACT SIGNAL</span>
+              <span class="ud-handwritten text-xl">boost priority</span>
+            </div>
+            <div class="text-xl font-semibold tracking-tight mb-1">Impacted by this issue too?</div>
+            <p class="text-xs text-[#0a0a0a]/75 mb-5 leading-relaxed">Co-sign this report so dispatchers see real-time student headcount.</p>
+            <button type="button" data-action="upvote" data-id="${t.id}" class="w-full py-3 px-5 rounded-full bg-[#0a0a0a] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors"><i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i>+1 Affected &middot; ${t.upvotes}</button>
+          </div>
 
-        <div class="ud-surface-card p-6">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--ud-muted)] mb-4">Activity Loop</div>
-          <ol id="ticket-timeline" class="space-y-4 relative">
-            ${[...t.timeline].reverse().map(e => `<li class="pl-5 relative"><span class="absolute left-0 top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${e.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(e.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(e.note || '')}</p></li>`).join('')}
-          </ol>
-        </div>
-      </aside>
-    </div>`;
+          <div class="ud-chapter-card" data-ud-zoom>
+            <div class="ud-coord mb-3">ASSIGNED SPECIALIST</div>
+            <div class="flex items-center gap-3.5">
+              <span class="ud-geo ud-geo-dome bg-[#c5f135]"><i data-lucide="user-check" class="w-4 h-4"></i></span>
+              <div>
+                <div id="ticket-assignee" class="font-semibold text-base">${esc(t.assignee || 'Unassigned')}</div>
+                <div class="text-xs text-[var(--ud-muted)]">${esc(t.department || 'Campus Operations')}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ud-chapter-card" data-ud-zoom>
+            <div class="ud-coord mb-4">CHRONOLOGICAL ACTIVITY LOOP</div>
+            <ol id="ticket-timeline" class="space-y-4 relative border-l border-[var(--ud-line)] ml-1.5 pl-5">
+              ${[...t.timeline].reverse().map(e => `<li class="relative"><span class="absolute -left-[24.5px] top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${e.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(e.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(e.note || '')}</p></li>`).join('')}
+            </ol>
+          </div>
+        </aside>
+      </div>
+    </section>`;
   }
 
-  /* ---------- PAGE 5: KNOWLEDGE BASE (#/help) — Split 1/4 Feature Cards ---------- */
+  /* ---------- PAGE 5: KNOWLEDGE BASE (#/help) — Alternating Scroll-Zoom Editorial Spreads ---------- */
   function pageHelp() {
     const cats = Object.keys(FAQ);
-    const frameColors = ['#9ac3d6', '#c5f135', '#a4bba3', '#f0be78'];
+    const frameColors = ['#bce6fb', '#c5f135', '#a4bba3', '#f0be78'];
+    const shapes = ['dome', 'circle', 'notch', 'diamond'];
     const catIcons = { 'IT & Wi-Fi': 'wifi', 'Facilities': 'wrench', 'Hostel & Mess': 'bed-double', 'General': 'sparkles' };
 
-    return `<div>
-      <div class="text-center max-w-2xl mx-auto mb-12">
-        <p class="ud-handwritten text-2xl text-[var(--ud-muted)] mb-1">campus knowledge base</p>
-        <h1 class="text-3xl sm:text-5xl font-semibold tracking-[-0.042em] leading-[1.06]">Everything around<br>your campus, answered</h1>
+    return `
+    <section class="ud-arch-band">
+      <div class="ud-arch-rail px-5 sm:px-10 pt-10 pb-12 relative">
+        <span class="ud-pin bl"></span>
+        <span class="ud-pin br"></span>
+        <div class="grid lg:grid-cols-12 gap-8 items-end">
+          <div class="lg:col-span-8">
+            <div class="flex items-center gap-3 mb-3">
+              <span class="ud-coord">SELF-SERVICE ARCHIVE // 04 VOLUMES</span>
+              <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">campus knowledge base</span>
+            </div>
+            <h1 class="ud-sub-h1">Instant answers,<br>zero office queues.</h1>
+          </div>
+          <div class="lg:col-span-4 lg:pb-1">
+            <p class="text-[var(--ud-muted)] text-base leading-relaxed">
+              Sixty-second fixes for campus Wi-Fi, room maintenance, hostel protocols, and SLA escalations.
+            </p>
+          </div>
+        </div>
       </div>
+    </section>
 
-      <div class="space-y-6">
-        ${cats.map((catName, idx) => `
-          <div class="ud-split-feature">
-            <div class="p-7 sm:p-10 flex flex-col justify-between">
+    <section class="ud-rose-grid ud-arch-band py-14 sm:py-20">
+      <div class="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
+        ${cats.map((catName, idx) => {
+          const flip = idx % 2 === 1;
+          const num = String(idx + 1).padStart(2, '0');
+          return `
+          <div class="ud-split-feature relative" data-ud-chapter>
+            <div class="p-7 sm:p-11 flex flex-col justify-between ${flip ? 'lg:order-2' : ''}">
               <div>
-                <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">${idx + 1}/${cats.length}</span>
-                <h2 class="text-2xl sm:text-3xl font-semibold tracking-[-0.03em] mt-2">${esc(catName)}</h2>
-                <p class="text-sm text-[var(--ud-muted)] mt-2">Instant self-service guidance before opening a campus ticket.</p>
+                <div class="flex items-center justify-between">
+                  <span class="ud-coord">VOLUME ${num} // 0${cats.length}</span>
+                  <span class="ud-geo ud-geo-${shapes[idx % shapes.length]}" style="background:${frameColors[idx % frameColors.length]}">
+                    <i data-lucide="${catIcons[catName] || 'circle-help'}" class="w-4 h-4"></i>
+                  </span>
+                </div>
+                <div class="ud-big-num text-6xl sm:text-7xl opacity-15 mt-4">${num}</div>
+                <h2 class="text-3xl sm:text-4xl font-semibold tracking-[-0.036em] -mt-3">${esc(catName)}</h2>
+                <p class="text-sm text-[var(--ud-muted)] mt-2 max-w-sm">Verified step-by-step campus protocol before opening a live technician ticket.</p>
               </div>
-              <ul class="ud-sq-list mt-6">
+              <ul class="ud-sq-list mt-7">
                 ${FAQ[catName].map(([q]) => `<li><span class="ud-sq-bullet"></span><span>${esc(q)}</span></li>`).join('')}
               </ul>
             </div>
-            <div class="p-6 sm:p-9 flex flex-col justify-center gap-3.5" style="background:${frameColors[idx % frameColors.length]}">
+
+            <div class="p-6 sm:p-10 flex flex-col justify-center gap-3.5 ${flip ? 'lg:order-1' : ''}" style="background:${frameColors[idx % frameColors.length]}">
               ${FAQ[catName].map(([q, a]) => `
-                <details class="bg-white text-[#0a0a0a] rounded-2xl p-5 shadow-sm group" open>
+                <details class="ud-faq-card rounded-2xl p-5 shadow-sm group" open>
                   <summary class="flex items-center justify-between gap-3 font-semibold text-sm sm:text-base cursor-pointer">
                     <span class="flex items-center gap-2.5"><i data-lucide="${catIcons[catName] || 'circle-help'}" class="w-4 h-4 shrink-0"></i>${esc(q)}</span>
                     <i data-lucide="chevron-down" class="chev w-4 h-4 shrink-0 transition-transform"></i>
                   </summary>
-                  <p class="text-xs sm:text-sm text-[#4a4a48] mt-3 pt-3 border-t border-black/10 leading-relaxed">${esc(a)}</p>
+                  <p class="ud-faq-ans text-xs sm:text-sm mt-3 pt-3 border-t leading-relaxed">${esc(a)}</p>
                 </details>
               `).join('')}
             </div>
-          </div>
-        `).join('')}
+          </div>`;
+        }).join('')}
       </div>
+    </section>
 
-      <!-- Two-Tone Bottom Help Action Card -->
-      <div class="max-w-3xl mx-auto mt-12">
-        <div class="grid sm:grid-cols-2 rounded-2xl overflow-hidden border border-black/10">
-          <div class="bg-[#c5f135] text-[#0a0a0a] p-7 flex flex-col justify-between min-h-[170px]">
-            <div class="font-semibold text-sm">Still need a technician?</div>
-            <div class="text-4xl font-bold tracking-[-0.04em]">2h <span class="text-sm font-semibold">/ urgent SLA</span></div>
+    <section class="max-w-[1240px] mx-auto px-4 sm:px-6 py-14">
+      <div class="ud-portal-stage ud-portal-lime" data-ud-portal>
+        <div class="ud-portal-frame grid md:grid-cols-12 gap-6 items-center">
+          <span class="ud-pin tl"></span>
+          <span class="ud-pin tr"></span>
+          <span class="ud-pin bl"></span>
+          <span class="ud-pin br"></span>
+          <div class="md:col-span-7">
+            <span class="ud-coord">STILL NEED ON-SITE DISPATCH?</span>
+            <h2 class="text-2xl sm:text-4xl font-semibold tracking-[-0.036em] mt-1.5 text-[var(--ud-ink)]">Route a specialist straight to your room.</h2>
           </div>
-          <div class="bg-[var(--ud-surface)] p-7 flex flex-col justify-center">
-            <div class="font-semibold text-base mb-2">Direct department routing</div>
-            <p class="text-xs text-[var(--ud-muted)] leading-relaxed">Submit a ticket with room location and photo proof and track every step live.</p>
+          <div class="md:col-span-5 flex flex-wrap items-center md:justify-end gap-4">
+            <div class="px-4 py-2 rounded-2xl bg-[#c5f135] text-[#0a0a0a] text-right border border-black/10">
+              <span class="ud-big-num text-2xl">2h</span>
+              <span class="block font-mono text-[10px] font-bold opacity-75">URGENT SLA</span>
+            </div>
+            ${loopCta('Report an issue', '#/report', true)}
           </div>
         </div>
-        <a href="#/report" class="mt-2 w-full rounded-xl bg-[#0a0a0a] text-white px-5 py-3.5 text-xs font-semibold flex items-center justify-between no-underline hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors">
-          <span>Open a campus support request now</span>
-          <span>&#8599;</span>
-        </a>
       </div>
-    </div>`;
+    </section>`;
   }
 
-  /* ---------- PAGE 6: DIRECTORY & EMERGENCY (#/directory) ---------- */
+  /* ---------- PAGE 6: DIRECTORY & EMERGENCY (#/directory) — Dark Switchboard + Staggered Checkerboard ---------- */
   function pageDirectory() {
     const pastelCycle = ['#bce6fb', '#a4bba3', '#c5f135', '#f0be78', '#fa875a', '#dff458'];
-    return `${heading('Directory & emergency', 'Direct campus helplines, control rooms, and 24/7 emergency response.', '', '24/7 campus lines')}
+    const shapeCycle = ['circle', 'dome', 'diamond', 'notch', 'pill', 'leaf'];
 
-    <!-- High-Contrast Coral Emergency Crosshair Block -->
-    <div class="rounded-3xl bg-[#fa875a] text-[#0a0a0a] p-6 sm:p-8 mb-10">
-      <div class="flex items-center justify-between mb-5">
-        <span class="font-semibold text-sm uppercase tracking-wider flex items-center gap-2"><span class="w-2 h-2 bg-[#0a0a0a] inline-block"></span>Immediate 24/7 Emergency Lines</span>
-        <span class="ud-handwritten text-xl">tap to dial immediately</span>
-      </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        ${EMERGENCY.map(e => `<a href="tel:${e.phone.replace(/\s/g, '')}" class="bg-white text-[#0a0a0a] rounded-2xl p-5 no-underline hover:-translate-y-0.5 transition shadow-sm flex flex-col justify-between min-h-[116px]">
-          <div class="text-xs font-medium text-[#575754]">${esc(e.name)}</div>
-          <div class="text-2xl sm:text-3xl font-semibold tracking-[-0.04em] mt-3">${esc(e.phone)}</div>
-        </a>`).join('')}
-      </div>
-    </div>
-
-    <!-- Checkerboard-Style Department Cards -->
-    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      ${CONTACTS.map((c, i) => `<div class="ud-surface-card p-6 flex flex-col justify-between min-h-[210px]">
+    const renderDirCard = (c, i) => `
+      <div class="ud-checker-card group" data-ud-zoom>
         <div>
-          <span class="ud-pastel-badge mb-4" style="background:${pastelCycle[i % pastelCycle.length]}">
-            <i data-lucide="${c.icon}" class="w-4 h-4"></i>
-          </span>
-          <div class="font-semibold text-lg tracking-tight">${esc(c.name)}</div>
-          <div class="text-xs text-[var(--ud-muted)] mt-1">${esc(c.place)} &middot; ${esc(c.hours)}</div>
+          <div class="flex items-center justify-between mb-4">
+            <span class="ud-geo ud-geo-sm ud-geo-${shapeCycle[i % shapeCycle.length]}" style="background:${pastelCycle[i % pastelCycle.length]}">
+              <i data-lucide="${c.icon}" class="w-4 h-4"></i>
+            </span>
+            <span class="ud-coord">0${i + 1}</span>
+          </div>
+          <div class="font-semibold text-base tracking-tight">${esc(c.name)}</div>
+          <div class="text-xs text-[var(--ud-muted)] mt-1">${esc(c.place)}</div>
+          <div class="font-mono text-[10.5px] text-[var(--ud-muted)] mt-0.5">${esc(c.hours)}</div>
         </div>
-        <div class="pt-5 mt-5 border-t border-[var(--ud-line-soft)] flex items-center justify-between">
-          <span class="text-xl font-semibold tracking-[-0.03em]">${esc(c.phone)}</span>
-          <a href="tel:${c.phone.replace(/\s/g, '')}" class="w-9 h-9 rounded-full bg-[#0a0a0a] text-white flex items-center justify-center hover:bg-[#c5f135] hover:text-[#0a0a0a] transition-colors" aria-label="Call ${esc(c.name)}">
-            <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+        <div class="pt-5 mt-4 border-t border-[var(--ud-line-soft)] flex items-center justify-between gap-2">
+          <span class="ud-big-num text-lg sm:text-xl">${esc(c.phone)}</span>
+          <a href="tel:${c.phone.replace(/\s/g, '')}" class="ud-arrow-disc !w-9 !h-9" aria-label="Call ${esc(c.name)}">
+            <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
           </a>
         </div>
-      </div>`).join('')}
-    </div>`;
-  }
+      </div>`;
 
-  /* ---------- PAGE 8: STAFF PORTAL (#/staff) ---------- */
-  function pageStaff() {
-    if (!isStaff()) {
-      return `<div class="max-w-xl mx-auto my-8">
-        <div class="ud-pinned-cta-card !max-w-none">
-          <div class="ud-pinned-cta-grid">
-            <span class="ud-pin tl"></span>
-            <span class="ud-pin tr"></span>
-            <span class="ud-pin bl"></span>
-            <span class="ud-pin br"></span>
-
-            <h1 class="ud-pinned-cta-title">Staff portal access</h1>
-            <p class="ud-handwritten text-2xl mt-2 text-[#4a4a48]">Enter your 4-digit operations PIN (Demo PIN: 1234)</p>
-
-            <form id="staff-login-form" data-submit="staff-login-submit" class="max-w-xs mx-auto mt-7 space-y-4">
-              <input id="pin" type="password" inputmode="numeric" aria-describedby="pin-err" class="field text-center tracking-[0.35em] text-lg font-mono !bg-[#efefed] !text-[#0a0a0a]" placeholder="••••" autocomplete="off">
-              <p id="pin-err" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-semibold">Incorrect PIN.</p>
-              <div class="flex justify-center pt-1">
-                ${loopSubmit('Unlock dashboard')}
-              </div>
-            </form>
+    return `
+    <section class="ud-arch-band">
+      <div class="ud-arch-rail px-5 sm:px-10 pt-10 pb-12">
+        <span class="ud-pin bl"></span>
+        <span class="ud-pin br"></span>
+        <div class="grid lg:grid-cols-12 gap-8 items-end">
+          <div class="lg:col-span-8">
+            <div class="flex items-center gap-3 mb-3">
+              <span class="ud-coord">24/7 SWITCHBOARD // HOTLINES</span>
+              <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">direct campus lines</span>
+            </div>
+            <h1 class="ud-sub-h1">Every control room,<br>one tap away.</h1>
+          </div>
+          <div class="lg:col-span-4 lg:pb-1">
+            <p class="text-[var(--ud-muted)] text-base leading-relaxed">
+              Verified 24/7 emergency response beacons and direct extensions for every campus operations unit.
+            </p>
           </div>
         </div>
-      </div>`;
+      </div>
+    </section>
+
+    <section class="max-w-[1240px] mx-auto px-4 sm:px-6 pt-12 pb-6">
+      <div class="ud-portal-stage ud-portal-coral" data-ud-portal>
+        <div class="ud-portal-frame">
+          <span class="ud-pin tl"></span>
+          <span class="ud-pin tr"></span>
+          <span class="ud-pin bl"></span>
+          <span class="ud-pin br"></span>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <span class="font-mono text-xs uppercase tracking-widest font-bold text-[var(--ud-ink)] flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#fa875a] inline-block"></span>
+              PRIORITY 01 // IMMEDIATE 24/7 EMERGENCY RESPONSE
+            </span>
+            <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">tap any beacon to dial</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${EMERGENCY.map((e, idx) => `<a href="tel:${e.phone.replace(/\s/g, '')}" class="rounded-2xl p-5 no-underline transition hover:-translate-y-1 flex flex-col justify-between min-h-[140px] ${idx === 0 ? 'bg-[#fa875a] text-[#0a0a0a] border border-black/10' : 'ud-beacon-card'} group">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="font-mono text-[10.5px] uppercase font-bold opacity-65">LINE 0${idx + 1}</span>
+                  <div class="text-sm font-semibold mt-1">${esc(e.name)}</div>
+                </div>
+                <i data-lucide="phone-forwarded" class="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform shrink-0 mt-0.5"></i>
+              </div>
+              <div class="ud-big-num text-2xl xl:text-[28px] whitespace-nowrap pt-4">${esc(e.phone)}</div>
+            </a>`).join('')}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="py-12 sm:py-16">
+      <div class="max-w-[1240px] mx-auto px-4 sm:px-6 mb-6 flex items-center justify-between">
+        <span class="ud-coord">DEPARTMENT EXTENSIONS // STAGGERED INDEX</span>
+        <span class="ud-handwritten text-xl text-[var(--ud-muted)]">scroll to zoom directory</span>
+      </div>
+
+      <div class="max-w-[1320px] mx-auto">
+        <div class="ud-checker-grid">
+          <div class="ud-checker-cell">${CONTACTS[0] ? renderDirCard(CONTACTS[0], 0) : ''}</div>
+          <div class="ud-checker-cell hidden lg:flex p-5"><span class="ud-pin br"></span><div class="ud-big-num text-4xl">${CONTACTS.length}</div><div class="text-xs text-[var(--ud-muted)] mt-1">verified desks</div></div>
+          <div class="ud-checker-cell">${CONTACTS[1] ? renderDirCard(CONTACTS[1], 1) : ''}</div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell">${CONTACTS[2] ? renderDirCard(CONTACTS[2], 2) : ''}</div>
+          <div class="ud-checker-cell hidden lg:flex p-5"><span class="ud-pin bl"></span><div class="ud-handwritten text-2xl">mon &ndash; sat</div><div class="text-xs text-[var(--ud-muted)]">on-campus desks</div></div>
+
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell">${CONTACTS[3] ? renderDirCard(CONTACTS[3], 3) : ''}</div>
+          <div class="ud-checker-cell hidden lg:flex p-5"><span class="ud-pin tl"></span><div class="ud-big-num text-4xl">24/7</div><div class="text-xs text-[var(--ud-muted)] mt-1">security &amp; medical</div></div>
+          <div class="ud-checker-cell">${CONTACTS[4] ? renderDirCard(CONTACTS[4], 4) : ''}</div>
+          <div class="ud-checker-cell hidden lg:flex"></div>
+          <div class="ud-checker-cell">${CONTACTS[5] ? renderDirCard(CONTACTS[5], 5) : ''}</div>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  /* ---------- PAGE 8: STAFF PORTAL (#/staff) — Executive Telemetry Stage & Dispatch ---------- */
+  function pageStaff() {
+    if (!isStaff()) {
+      return `
+      <section class="ud-rose-grid ud-arch-band py-16 sm:py-24 px-4 relative overflow-hidden">
+        <div class="max-w-xl mx-auto relative">
+          <div class="hidden sm:block w-14 h-14 rounded-full bg-[#c5f135] absolute -top-6 -left-8 ud-sculpture" data-ud-float="-24"></div>
+          <div class="hidden sm:block w-12 h-12 bg-[#bce6fb] rotate-45 rounded-lg absolute -bottom-5 -right-6 ud-sculpture" data-ud-spin="160"></div>
+
+          <div class="ud-pinned-cta-card !max-w-none relative z-10">
+            <div class="ud-pinned-cta-grid">
+              <span class="ud-pin tl"></span>
+              <span class="ud-pin tr"></span>
+              <span class="ud-pin bl"></span>
+              <span class="ud-pin br"></span>
+
+              <span class="ud-coord">RESTRICTED // OPERATIONS VAULT</span>
+              <h1 class="ud-pinned-cta-title mt-2">Staff portal access</h1>
+              <p class="ud-handwritten text-2xl mt-2 text-[var(--ud-muted)]">Enter your 4-digit operations PIN (Demo PIN: 1234)</p>
+
+              <form id="staff-login-form" data-submit="staff-login-submit" class="max-w-xs mx-auto mt-7 space-y-4">
+                <input id="pin" type="password" inputmode="numeric" aria-describedby="pin-err" class="field text-center tracking-[0.35em] text-lg font-mono" placeholder="••••" autocomplete="off">
+                <p id="pin-err" role="alert" aria-live="polite" class="hidden ud-err-text text-xs font-semibold">Incorrect PIN.</p>
+                <div class="flex justify-center pt-1">
+                  ${loopSubmit('Unlock dashboard')}
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>`;
     }
 
     const c = counts();
@@ -1753,78 +2099,112 @@ const App = (() => {
     const gaugeOffset = 251.2 - (251.2 * resolvedPct) / 100;
     const queue = tickets.filter(t => ui.staffFilter === 'ALL' || t.status === ui.staffFilter).sort((a, b) => ({ Urgent: 0, High: 1, Medium: 2, Low: 3 }[a.priority]) - ({ Urgent: 0, High: 1, Medium: 2, Low: 3 }[b.priority]));
 
-    return `${heading('Operations & dispatch', 'Assign technicians, monitor SLA health, and close campus tickets.', `<div class="flex gap-2 flex-wrap"><button type="button" data-action="export-csv" class="btn-ghost"><i data-lucide="download" class="w-4 h-4"></i>Export CSV</button><button type="button" data-action="staff-logout" class="btn-ghost"><i data-lucide="log-out" class="w-4 h-4"></i>Sign out</button></div>`, 'campus command')}
-
-    <!-- Split Feature Analytics Card + Live Tumbling SLA Clock -->
-    <div class="grid lg:grid-cols-12 gap-5 mb-8">
-      <div class="lg:col-span-8 ud-split-feature">
-        <div class="p-7 flex flex-col justify-between">
+    return `
+    <section class="ud-arch-band">
+      <div class="ud-arch-rail px-5 sm:px-10 pt-10 pb-10">
+        <span class="ud-pin bl"></span>
+        <span class="ud-pin br"></span>
+        <div class="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">live metrics</span>
-            <h2 class="text-2xl font-semibold tracking-tight mt-1">Know where campus stands</h2>
+            <div class="flex items-center gap-3 mb-3">
+              <span class="ud-coord">OPERATIONS COMMAND // LIVE DISPATCH</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-[#c5f135] text-[#0a0a0a] font-mono text-[10px] font-bold">STAFF ACTIVE</span>
+            </div>
+            <h1 class="ud-sub-h1">Campus command.</h1>
           </div>
-          <ul class="ud-sq-list mt-5 text-sm">
-            <li><span class="ud-sq-bullet"></span><span>Needs action (Open): <strong>${c.open}</strong></span></li>
-            <li><span class="ud-sq-bullet"></span><span>In progress: <strong>${c.prog}</strong></span></li>
-            <li><span class="ud-sq-bullet"></span><span>Avg. turnaround: <strong>${avgMins >= 60 ? Math.round(avgMins / 60) + 'h' : avgMins + 'm'}</strong></span></li>
-            <li><span class="ud-sq-bullet"></span><span>Student CSAT: <strong>${avgCsat} ★</strong></span></li>
-          </ul>
+          <div class="flex gap-2.5 flex-wrap">
+            <button type="button" data-action="export-csv" class="btn-ghost"><i data-lucide="download" class="w-4 h-4"></i>Export CSV</button>
+            <button type="button" data-action="staff-logout" class="btn-ghost"><i data-lucide="log-out" class="w-4 h-4"></i>Sign out</button>
+          </div>
         </div>
-        <div class="bg-[#9ac3d6] p-6 flex items-center justify-center">
-          <div class="bg-white text-[#0a0a0a] rounded-2xl p-6 w-full text-center shadow-sm">
-            <div class="text-xs text-[#575754] font-medium mb-2">Resolution progress</div>
-            <svg viewBox="0 0 180 102" class="w-44 h-24 mx-auto" aria-hidden="true">
-              <path d="M 12 90 A 78 78 0 0 1 168 90" fill="none" stroke="#e5e5e2" stroke-width="18" stroke-linecap="round"/>
+      </div>
+    </section>
+
+    <section class="max-w-[1240px] mx-auto px-4 sm:px-6 py-12 space-y-8">
+      <div class="grid lg:grid-cols-12 gap-5 items-stretch">
+        <div class="lg:col-span-5 ud-portal-stage flex flex-col justify-between" data-ud-portal>
+          <div class="ud-portal-frame h-full flex flex-col justify-between">
+            <span class="ud-pin tl"></span>
+            <span class="ud-pin tr"></span>
+            <span class="ud-pin bl"></span>
+            <span class="ud-pin br"></span>
+            <div>
+              <span class="ud-coord">TELEMETRY PULSE</span>
+              <h2 class="text-2xl font-semibold tracking-tight mt-1 text-[var(--ud-ink)]">Live campus standing</h2>
+            </div>
+            <div class="grid grid-cols-2 gap-4 pt-6 mt-6 border-t border-[var(--ud-line-soft)]">
+              <div><div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#f0be78]"></span><span class="ud-big-num text-4xl">${c.open}</span></div><div class="ud-coord mt-1">NEEDS ACTION</div></div>
+              <div><div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#c5f135]"></span><span class="ud-big-num text-4xl">${c.prog}</span></div><div class="ud-coord mt-1">IN PROGRESS</div></div>
+              <div><div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#a4bba3]"></span><span class="ud-big-num text-3xl">${avgMins >= 60 ? Math.round(avgMins / 60) + 'h' : avgMins + 'm'}</span></div><div class="ud-coord mt-1">AVG TURNAROUND</div></div>
+              <div><div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#bce6fb]"></span><span class="ud-big-num text-3xl">${avgCsat} ★</span></div><div class="ud-coord mt-1">STUDENT CSAT</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-3 rounded-[28px] bg-[#bce6fb] text-[#0a0a0a] p-6 flex flex-col justify-between" data-ud-zoom>
+          <div class="font-mono text-[10.5px] font-bold uppercase tracking-widest">CLOSURE RATIO</div>
+          <div class="ud-faq-card rounded-2xl p-5 my-3 text-center shadow-sm">
+            <svg viewBox="0 0 180 102" class="w-40 h-24 mx-auto" aria-hidden="true">
+              <path d="M 12 90 A 78 78 0 0 1 168 90" fill="none" stroke="currentColor" class="opacity-15" stroke-width="18" stroke-linecap="round"/>
               <path d="M 12 90 A 78 78 0 0 1 168 90" fill="none" stroke="#c5f135" stroke-width="18" stroke-linecap="round" stroke-dasharray="251.2" stroke-dashoffset="${gaugeOffset}"/>
             </svg>
-            <div class="text-3xl font-bold tracking-[-0.04em] -mt-3">${resolvedPct}%</div>
-            <div class="text-[11px] text-[#575754] mt-1">${c.done} of ${c.total} resolved</div>
+            <div class="ud-big-num text-4xl -mt-3">${resolvedPct}%</div>
+            <div class="text-[11px] opacity-70 mt-1">${c.done} of ${c.total} resolved</div>
           </div>
+          <div class="ud-handwritten text-xl text-center">campus SLA health</div>
+        </div>
+
+        <div class="lg:col-span-4 rounded-[28px] bg-[#c5f135] text-[#0a0a0a] p-6 flex flex-col items-center justify-between" data-ud-zoom>
+          <div class="w-full flex items-center justify-between">
+            <span class="font-mono text-[10.5px] font-bold uppercase tracking-widest">LIVE SLA CLOCK</span>
+            <span class="ud-handwritten text-xl">click to shake</span>
+          </div>
+          <canvas id="ud-sla-clock" class="ud-clock-canvas cursor-pointer my-1" aria-label="Live SLA clock"></canvas>
         </div>
       </div>
 
-      <div class="lg:col-span-4 rounded-3xl bg-[#c5f135] text-[#0a0a0a] p-6 flex flex-col items-center justify-between">
-        <div class="w-full flex items-center justify-between">
-          <span class="font-semibold text-sm">Live SLA Clock</span>
-          <span class="ud-handwritten text-lg">click to shake</span>
+      <div class="grid lg:grid-cols-12 gap-7 items-start">
+        <div class="lg:col-span-4 ud-chapter-card" data-ud-zoom>
+          <span class="ud-coord">DOMAIN LOAD</span>
+          <div class="font-semibold text-lg tracking-tight mt-0.5 mb-5">Volume by category</div>
+          <div class="space-y-4">${CATEGORIES.map(k => { const n = tickets.filter(t => t.category === k.name).length; return `<div><div class="flex justify-between text-xs font-medium mb-1.5"><span class="inline-flex items-center gap-2">${geoBadge(k.name, k.icon, '!w-6 !h-6')}${k.name}</span><span class="font-mono font-semibold">${n}</span></div><div class="h-2 rounded-full bg-[var(--ud-canvas)] overflow-hidden"><div class="h-2 rounded-full" style="width:${(n / max) * 100}%;background:${CAT_PASTEL[k.name] || '#c5f135'}"></div></div></div>`; }).join('')}</div>
         </div>
-        <canvas id="ud-sla-clock" class="ud-clock-canvas cursor-pointer my-2" aria-label="Live SLA clock"></canvas>
-      </div>
-    </div>
 
-    <div class="grid lg:grid-cols-3 gap-6">
-      <div class="ud-surface-card p-6">
-        <div class="font-semibold text-base mb-5">Volume by category</div>
-        <div class="space-y-4">${CATEGORIES.map(k => { const n = tickets.filter(t => t.category === k.name).length; return `<div><div class="flex justify-between text-xs font-medium mb-1.5"><span>${k.name}</span><span class="font-mono font-semibold">${n}</span></div><div class="h-2 rounded-full bg-[var(--ud-canvas)] overflow-hidden"><div class="h-2 rounded-full" style="width:${(n / max) * 100}%;background:${CAT_PASTEL[k.name] || '#c5f135'}"></div></div></div>`; }).join('')}</div>
-      </div>
+        <div class="lg:col-span-8">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex gap-2 overflow-x-auto pb-1">${['ALL', ...STATUSES].map(s => `<button type="button" data-action="set-staff-filter" data-status="${s}" class="shrink-0 rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer transition-all ${ui.staffFilter === s ? 'bg-[#c5f135] text-[#0a0a0a] border-[#0a0a0a]' : 'bg-[var(--ud-surface)] border-[var(--ud-line)] text-[var(--ud-ink)]'}">${s === 'ALL' ? 'All tickets' : s}</button>`).join('')}</div>
+            <span class="ud-coord">${queue.length} IN QUEUE</span>
+          </div>
 
-      <div class="lg:col-span-2">
-        <div class="flex gap-2 overflow-x-auto pb-2 mb-4">${['ALL', ...STATUSES].map(s => `<button type="button" data-action="set-staff-filter" data-status="${s}" class="shrink-0 rounded-full px-4 py-2 text-xs font-semibold cursor-pointer transition-all ${ui.staffFilter === s ? 'bg-[#0a0a0a] text-white border border-[#0a0a0a]' : 'bg-[var(--ud-surface)] border border-[var(--ud-line)] text-[var(--ud-ink)]'}">${s === 'ALL' ? 'All tickets' : s}</button>`).join('')}</div>
-        <div class="grid gap-3">${queue.map(t => {
-      const sla = getSlaInfo(t);
-      return `<div class="ud-surface-card p-5 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
-            <a href="#/ticket/${t.id}" class="min-w-0 flex-1 no-underline text-[var(--ud-ink)] group">
-              <div class="flex items-center gap-2 mb-1 flex-wrap">
-                <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--ud-canvas)] border border-[var(--ud-line)]">${t.id}</span>
-                ${prioChip(t.priority)}
-                <span class="sla-pill ${sla.cls}"><i data-lucide="${sla.icon}" class="w-3 h-3"></i>${sla.text}</span>
-                ${t.rating ? `<span class="text-xs font-semibold">★ ${t.rating}.0</span>` : ''}
+          <div class="grid gap-3.5">${queue.map(t => {
+            const sla = getSlaInfo(t);
+            return `<div class="ud-chapter-card !p-5 flex flex-col sm:flex-row sm:items-center gap-4 justify-between" data-ud-zoom>
+              <a href="#/ticket/${t.id}" class="min-w-0 flex-1 no-underline text-[var(--ud-ink)] group flex items-start gap-3.5">
+                ${geoBadge(t.category, catIcon(t.category))}
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-mono text-xs font-bold">${t.id}</span>
+                    ${prioChip(t.priority)}
+                    <span class="sla-pill ${sla.cls}"><i data-lucide="${sla.icon}" class="w-3 h-3"></i>${sla.text}</span>
+                    ${t.rating ? `<span class="text-xs font-semibold">★ ${t.rating}.0</span>` : ''}
+                  </div>
+                  <div class="font-semibold text-base group-hover:underline truncate">${esc(t.title)}</div>
+                  <div class="text-xs text-[var(--ud-muted)] mt-0.5 truncate">${esc(t.location)} &middot; ${esc(t.contactName)}</div>
+                </div>
+              </a>
+              <div class="flex flex-col sm:flex-row gap-2 shrink-0">
+                <select class="ud-pill-field !w-full sm:!w-40 !py-2 text-xs cursor-pointer" data-change="assign-ticket" data-id="${t.id}" title="Assign Technician">
+                  ${TECHNICIANS.map(tech => `<option value="${tech}" ${t.assignee === tech ? 'selected' : ''}>${tech.split(' ')[0]}</option>`).join('')}
+                </select>
+                <select class="ud-pill-field !w-full sm:!w-36 !py-2 text-xs cursor-pointer" data-change="set-ticket-status" data-id="${t.id}">
+                  ${STATUSES.map(s => `<option ${t.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
               </div>
-              <div class="font-semibold text-base group-hover:underline truncate">${esc(t.title)}</div>
-              <div class="text-xs text-[var(--ud-muted)] mt-0.5 truncate">${esc(t.location)} &middot; ${esc(t.contactName)}</div>
-            </a>
-            <div class="flex flex-col sm:flex-row gap-2 shrink-0">
-              <select class="field !w-full sm:!w-44 !py-2 text-xs" data-change="assign-ticket" data-id="${t.id}" title="Assign Technician">
-                ${TECHNICIANS.map(tech => `<option value="${tech}" ${t.assignee === tech ? 'selected' : ''}>${tech.split(' ')[0]}</option>`).join('')}
-              </select>
-              <select class="field !w-full sm:!w-36 !py-2 text-xs" data-change="set-ticket-status" data-id="${t.id}">
-                ${STATUSES.map(s => `<option ${t.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-              </select>
-            </div>
-          </div>`;
-    }).join('') || '<div class="ud-surface-card p-10 text-center text-[var(--ud-muted)]">No tickets in this queue.</div>'}</div>
+            </div>`;
+          }).join('') || '<div class="ud-chapter-card p-10 text-center text-[var(--ud-muted)]">No tickets in this queue.</div>'}</div>
+        </div>
       </div>
-    </div>`;
+    </section>`;
   }
 
   /* ============ PAGE 7: LOGIN & ACCOUNT (#/login) — Two-Tone Split Card ============ */
@@ -1839,7 +2219,7 @@ const App = (() => {
     const defaultEmail = ui.authRole === 'staff' ? 'staff@unidesk.edu' : 'student@campus.edu';
     return `
       <button type="button" data-action="google-login"
-        class="w-full py-3 px-4 rounded-full bg-[var(--ud-canvas)] hover:bg-[#c5f135] border border-[var(--ud-line)] text-[var(--ud-ink)] text-sm font-semibold transition-colors flex items-center justify-center gap-2.5 cursor-pointer">
+        class="w-full py-3 px-4 rounded-full bg-[var(--ud-canvas)] hover:bg-[#c5f135] hover:text-[#0a0a0a] hover:border-[#0a0a0a] border border-[var(--ud-line)] text-[var(--ud-ink)] text-sm font-semibold transition-colors flex items-center justify-center gap-2.5 cursor-pointer">
         ${GOOGLE_ICON_SVG}
         <span>Continue with Google</span>
       </button>
@@ -1871,7 +2251,7 @@ const App = (() => {
           <input id="auth-remember" type="checkbox" checked class="w-3.5 h-3.5">
           <span>Keep me signed in</span>
         </label>
-        <p id="auth-err" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-semibold bg-red-50 rounded-xl p-2.5"></p>
+        <p id="auth-err" role="alert" aria-live="polite" class="hidden ud-err-box text-xs font-semibold rounded-xl p-2.5"></p>
         <button type="submit" id="auth-submit-btn" class="btn-primary w-full !py-3 mt-1">
           <span>Sign in as ${ui.authRole === 'staff' ? 'Campus Staff' : 'Student'}</span>
         </button>
@@ -1883,7 +2263,7 @@ const App = (() => {
     const isStaffMode = ui.authRole === 'staff';
     return `
       <button type="button" data-action="google-login"
-        class="w-full py-3 px-4 rounded-full bg-[var(--ud-canvas)] hover:bg-[#c5f135] border border-[var(--ud-line)] text-[var(--ud-ink)] text-sm font-semibold transition-colors flex items-center justify-center gap-2.5 cursor-pointer">
+        class="w-full py-3 px-4 rounded-full bg-[var(--ud-canvas)] hover:bg-[#c5f135] hover:text-[#0a0a0a] hover:border-[#0a0a0a] border border-[var(--ud-line)] text-[var(--ud-ink)] text-sm font-semibold transition-colors flex items-center justify-center gap-2.5 cursor-pointer">
         ${GOOGLE_ICON_SVG}
         <span>Sign up with Google</span>
       </button>
@@ -1912,7 +2292,7 @@ const App = (() => {
             </button>
           </div>
         </div>
-        <p id="reg-err" role="alert" aria-live="polite" class="hidden text-red-600 text-xs font-semibold bg-red-50 rounded-xl p-2.5"></p>
+        <p id="reg-err" role="alert" aria-live="polite" class="hidden ud-err-box text-xs font-semibold rounded-xl p-2.5"></p>
         <button type="submit" id="reg-submit-btn" class="btn-primary w-full !py-3 mt-1">
           <span>Create ${isStaffMode ? 'Staff' : 'Student'} Account</span>
         </button>
@@ -1930,96 +2310,122 @@ const App = (() => {
       const initials = (user.name || 'U').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
       return `
-        <div class="max-w-3xl mx-auto">
-          ${heading('Campus account', 'Your verified campus identity and live request summary.', `<button type="button" data-action="auth-logout" class="btn-ghost">Sign out</button>`, 'connected')}
-          <div class="grid md:grid-cols-2 rounded-3xl overflow-hidden border border-[var(--ud-line)]">
-            <div class="bg-[#c5f135] text-[#0a0a0a] p-8 flex flex-col justify-between min-h-[260px]">
-              <div class="flex items-center gap-3.5">
-                ${user.avatar ? `<img src="${sanitize(user.avatar)}" alt="${sanitize(user.name)}" class="w-14 h-14 rounded-2xl object-cover border border-black/15" referrerpolicy="no-referrer">` : `<div class="w-14 h-14 rounded-2xl bg-[#0a0a0a] text-white flex items-center justify-center font-bold text-xl">${initials}</div>`}
+        <section class="ud-arch-band">
+          <div class="ud-arch-rail px-5 sm:px-10 pt-10 pb-10">
+            <span class="ud-pin bl"></span>
+            <span class="ud-pin br"></span>
+            <div class="flex flex-wrap items-end justify-between gap-6">
+              <div>
+                <span class="ud-coord">VERIFIED CAMPUS PASSPORT // CONNECTED</span>
+                <h1 class="ud-sub-h1 mt-2">Campus account.</h1>
+              </div>
+              <button type="button" data-action="auth-logout" class="btn-ghost">Sign out</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="ud-rose-grid ud-arch-band py-14 px-4 sm:px-6">
+          <div class="max-w-4xl mx-auto grid md:grid-cols-12 rounded-[28px] overflow-hidden border border-[var(--ud-line)] shadow-sm" data-ud-zoom>
+            <div class="md:col-span-6 bg-[#c5f135] text-[#0a0a0a] p-8 sm:p-10 flex flex-col justify-between min-h-[290px]">
+              <div class="flex items-center gap-4">
+                ${user.avatar ? `<img src="${sanitize(user.avatar)}" alt="${sanitize(user.name)}" class="w-16 h-16 rounded-2xl object-cover border border-black/15" referrerpolicy="no-referrer">` : `<div class="w-16 h-16 rounded-2xl bg-[#0a0a0a] text-white flex items-center justify-center font-bold text-2xl">${initials}</div>`}
                 <div>
-                  <div class="font-bold text-xl">${sanitize(user.name)}</div>
+                  <div class="font-bold text-2xl tracking-tight">${sanitize(user.name)}</div>
                   <div class="text-xs opacity-75 font-mono">${sanitize(user.email)}</div>
                 </div>
               </div>
               <div>
-                <div class="text-5xl font-bold tracking-[-0.04em]">${userTickets.length} <span class="text-sm font-semibold">/ my tickets</span></div>
-                <div class="text-xs mt-1 font-medium">${openUserTickets} currently open &middot; ${isStaffRole ? 'Campus Staff' : 'Student'}</div>
+                <div class="ud-big-num text-6xl">${userTickets.length} <span class="text-sm font-semibold tracking-normal">/ my tickets</span></div>
+                <div class="text-xs mt-1.5 font-medium">${openUserTickets} currently open &middot; ${isStaffRole ? 'Campus Staff' : 'Student'}</div>
               </div>
             </div>
-            <div class="bg-[var(--ud-surface)] p-8 flex flex-col justify-between">
+            <div class="md:col-span-6 bg-[var(--ud-surface)] p-8 sm:p-10 flex flex-col justify-between">
               <ul class="ud-sq-list text-sm">
                 <li><span class="ud-sq-bullet"></span><span>Unit: <strong>${sanitize(user.department || 'Campus Member')}</strong></span></li>
                 <li><span class="ud-sq-bullet"></span><span>Cloud Sync: <strong>Supabase Connected</strong></span></li>
                 <li><span class="ud-sq-bullet"></span><span>Campus Total: <strong>${tickets.length} requests</strong></span></li>
               </ul>
-              <div class="pt-5 flex flex-wrap gap-2.5">
+              <div class="pt-6 flex flex-wrap gap-2.5">
                 ${isStaffRole ? loopCta('Staff Portal', '#/staff') : loopCta('Report an issue', '#/report')}
                 <a href="#/requests" class="btn-ghost">Track all</a>
               </div>
             </div>
           </div>
-        </div>
+        </section>
       `;
     }
 
     return `
-      <div class="max-w-3xl mx-auto">
-        <div class="text-center mb-8">
-          <h1 class="text-3xl sm:text-5xl font-semibold tracking-[-0.042em] leading-[1.06]">One Desk.<br>Every campus role.</h1>
+      <section class="ud-arch-band">
+        <div class="ud-arch-rail px-5 sm:px-10 pt-10 pb-10 relative">
+          <span class="ud-pin bl"></span>
+          <span class="ud-pin br"></span>
+          <div class="flex flex-wrap items-end justify-between gap-6">
+            <div>
+              <div class="flex items-center gap-3 mb-2">
+                <span class="ud-coord">CAMPUS IDENTITY // SSO &amp; SANDBOX</span>
+                <span class="ud-handwritten text-2xl text-[var(--ud-muted)]">free for campus</span>
+              </div>
+              <h1 class="ud-sub-h1">One desk.<br>Every campus role.</h1>
+            </div>
 
-          <!-- Role Pill Switch -->
-          <div class="inline-flex items-center gap-3 mt-6">
-            <button type="button" data-action="set-auth-role" data-role="student" class="text-sm font-semibold cursor-pointer bg-transparent border-none ${ui.authRole === 'student' ? 'text-[var(--ud-ink)]' : 'text-[var(--ud-muted)]'}">Student</button>
-            <button type="button" data-action="set-auth-role" data-role="${ui.authRole === 'student' ? 'staff' : 'student'}" class="w-12 h-7 rounded-full border border-[var(--ud-ink)] bg-[var(--ud-surface)] p-0.5 flex items-center cursor-pointer ${ui.authRole === 'staff' ? 'justify-end' : 'justify-start'}" aria-label="Switch Student or Staff role">
-              <span class="w-5 h-5 rounded-full bg-[#0a0a0a] inline-block"></span>
-            </button>
-            <button type="button" data-action="set-auth-role" data-role="staff" class="text-sm font-semibold cursor-pointer bg-transparent border-none ${ui.authRole === 'staff' ? 'text-[var(--ud-ink)]' : 'text-[var(--ud-muted)]'}">Staff</button>
-            <span class="ud-handwritten text-xl text-[var(--ud-muted)]">Free for campus</span>
+            <div class="inline-flex items-center gap-3 px-5 py-3 rounded-full bg-[var(--ud-surface)] border border-[var(--ud-line)]">
+              <button type="button" data-action="set-auth-role" data-role="student" class="text-sm font-semibold cursor-pointer bg-transparent border-none ${ui.authRole === 'student' ? 'text-[var(--ud-ink)]' : 'text-[var(--ud-muted)]'}">Student</button>
+              <button type="button" data-action="set-auth-role" data-role="${ui.authRole === 'student' ? 'staff' : 'student'}" class="w-12 h-7 rounded-full border border-[var(--ud-ink)] bg-[var(--ud-canvas)] p-0.5 flex items-center cursor-pointer ${ui.authRole === 'staff' ? 'justify-end' : 'justify-start'}" aria-label="Switch Student or Staff role">
+                <span class="w-5 h-5 rounded-full bg-[var(--ud-ink)] inline-block"></span>
+              </button>
+              <button type="button" data-action="set-auth-role" data-role="staff" class="text-sm font-semibold cursor-pointer bg-transparent border-none ${ui.authRole === 'staff' ? 'text-[var(--ud-ink)]' : 'text-[var(--ud-muted)]'}">Staff</button>
+            </div>
           </div>
         </div>
+      </section>
 
-        <!-- Two-Tone Acid-Lime + White Split Auth Card -->
-        <div class="grid md:grid-cols-2 rounded-2xl overflow-hidden border border-black/10 shadow-sm">
-          <div class="bg-[#c5f135] text-[#0a0a0a] p-7 sm:p-9 flex flex-col justify-between min-h-[340px]">
-            <div>
-              <div class="font-semibold text-base">${ui.authRole === 'staff' ? 'Staff & Operations' : 'Student Portal'}</div>
-              <p class="text-xs text-[#0a0a0a]/75 mt-1 leading-relaxed">Instant campus SSO or 1-click sandbox demo sign-in.</p>
-            </div>
+      <section class="ud-rose-grid ud-arch-band py-14 sm:py-16 px-4 sm:px-6 relative overflow-hidden">
+        <div class="max-w-4xl mx-auto relative">
+          <div class="grid md:grid-cols-12 rounded-[28px] overflow-hidden border border-[var(--ud-line)] shadow-sm" data-ud-zoom>
+            <div class="md:col-span-5 bg-[#c5f135] text-[#0a0a0a] p-8 sm:p-9 flex flex-col justify-between min-h-[380px] relative">
+              <div>
+                <span class="font-mono text-[10.5px] font-bold uppercase tracking-widest">${ui.authRole === 'staff' ? 'ROLE // OPERATIONS' : 'ROLE // STUDENT'}</span>
+                <div class="font-semibold text-2xl tracking-tight mt-1">${ui.authRole === 'staff' ? 'Staff & Dispatch' : 'Student Portal'}</div>
+                <p class="text-xs text-[#0a0a0a]/75 mt-1.5 leading-relaxed">Sign in with campus SSO or test immediately with a 1-click demo profile.</p>
+              </div>
 
-            <div class="my-6">
-              <span class="text-6xl font-bold tracking-[-0.05em] leading-none">24/7</span>
-              <span class="text-sm font-semibold ml-1">/ live desk</span>
-            </div>
+              <div class="my-6">
+                <span class="ud-big-num text-7xl">24/7</span>
+                <span class="block text-xs font-semibold mt-1 opacity-80">live SLA campus desk</span>
+              </div>
 
-            <div class="space-y-2">
-              <div class="text-[11px] font-mono uppercase font-bold opacity-70">1-Click Instant Demo</div>
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" data-action="demo-login" data-role="student" class="py-2.5 px-3 rounded-xl bg-white/85 hover:bg-white text-[#0a0a0a] text-xs font-semibold border border-black/10 cursor-pointer text-left">
-                  <div>Demo Student</div>
-                  <div class="text-[10px] opacity-70">Rohan Verma</div>
-                </button>
-                <button type="button" data-action="demo-login" data-role="staff" class="py-2.5 px-3 rounded-xl bg-white/85 hover:bg-white text-[#0a0a0a] text-xs font-semibold border border-black/10 cursor-pointer text-left">
-                  <div>Demo Staff</div>
-                  <div class="text-[10px] opacity-70">Rajesh Kumar</div>
-                </button>
+              <div class="space-y-2">
+                <div class="text-[10.5px] font-mono uppercase font-bold opacity-70">1-CLICK SANDBOX DEMO</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" data-action="demo-login" data-role="student" class="py-2.5 px-3 rounded-xl bg-white/90 hover:bg-white text-[#0a0a0a] text-xs font-semibold border border-black/10 cursor-pointer text-left">
+                    <div>Demo Student</div>
+                    <div class="text-[10px] opacity-70">Rohan Verma</div>
+                  </button>
+                  <button type="button" data-action="demo-login" data-role="staff" class="py-2.5 px-3 rounded-xl bg-white/90 hover:bg-white text-[#0a0a0a] text-xs font-semibold border border-black/10 cursor-pointer text-left">
+                    <div>Demo Staff</div>
+                    <div class="text-[10px] opacity-70">Rajesh Kumar</div>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="bg-[var(--ud-surface)] p-7 sm:p-9">
-            <div class="flex items-center gap-4 pb-3 mb-5 border-b border-[var(--ud-line-soft)]">
-              <button type="button" data-action="set-auth-tab" data-tab="signin" class="text-sm font-semibold pb-1 cursor-pointer bg-transparent border-none ${ui.authTab === 'signin' ? 'text-[var(--ud-ink)] underline underline-offset-8' : 'text-[var(--ud-muted)]'}">Sign in</button>
-              <button type="button" data-action="set-auth-tab" data-tab="signup" class="text-sm font-semibold pb-1 cursor-pointer bg-transparent border-none ${ui.authTab === 'signup' ? 'text-[var(--ud-ink)] underline underline-offset-8' : 'text-[var(--ud-muted)]'}">Create account</button>
+            <div class="md:col-span-7 bg-[var(--ud-surface)] p-8 sm:p-10">
+              <div class="flex items-center gap-5 pb-3 mb-6 border-b border-[var(--ud-line-soft)]">
+                <button type="button" data-action="set-auth-tab" data-tab="signin" class="text-sm font-semibold pb-1 cursor-pointer bg-transparent border-none ${ui.authTab === 'signin' ? 'text-[var(--ud-ink)] underline underline-offset-8' : 'text-[var(--ud-muted)]'}">Sign in</button>
+                <button type="button" data-action="set-auth-tab" data-tab="signup" class="text-sm font-semibold pb-1 cursor-pointer bg-transparent border-none ${ui.authTab === 'signup' ? 'text-[var(--ud-ink)] underline underline-offset-8' : 'text-[var(--ud-muted)]'}">Create account</button>
+              </div>
+              ${ui.authTab === 'signin' ? renderSignInForm() : renderSignUpForm()}
             </div>
-            ${ui.authTab === 'signin' ? renderSignInForm() : renderSignUpForm()}
           </div>
         </div>
-      </div>
+      </section>
     `;
   }
 
   /* ---------- router ---------- */
   function render() {
+    if (window.UnideskMotion && window.UnideskMotion.teardown) window.UnideskMotion.teardown();
     let raw = location.hash.slice(1) || '/';
     if (raw.startsWith('access_token=') || raw.startsWith('refresh_token=') || raw.includes('error=')) {
       if (raw.includes('error=')) {
@@ -2038,13 +2444,13 @@ const App = (() => {
     document.documentElement.classList.toggle('light-mode', currentTheme === 'light');
     let html;
     if (path === '/') html = pageHome();
-    else if (path === '/report') html = `<div class="zen-page-wrap">${pageReport(params)}</div>`;
-    else if (path === '/requests') html = `<div class="zen-page-wrap">${pageRequests()}</div>`;
-    else if (path.startsWith('/ticket/')) html = `<div class="zen-page-wrap">${pageTicket(decodeURIComponent(path.split('/')[2]))}</div>`;
-    else if (path === '/help') html = `<div class="zen-page-wrap">${pageHelp()}</div>`;
-    else if (path === '/directory') html = `<div class="zen-page-wrap">${pageDirectory()}</div>`;
-    else if (path === '/staff') html = `<div class="zen-page-wrap">${pageStaff()}</div>`;
-    else if (path === '/login') html = `<div class="zen-page-wrap">${pageLogin(params)}</div>`;
+    else if (path === '/report') html = pageReport(params);
+    else if (path === '/requests') html = pageRequests();
+    else if (path.startsWith('/ticket/')) html = pageTicket(decodeURIComponent(path.split('/')[2]));
+    else if (path === '/help') html = pageHelp();
+    else if (path === '/directory') html = pageDirectory();
+    else if (path === '/staff') html = pageStaff();
+    else if (path === '/login') html = pageLogin(params);
     else html = `<div class="zen-page-wrap text-center py-24"><p class="ud-handwritten text-2xl text-[var(--ud-muted)]">404</p><h1 class="text-4xl font-semibold mt-1">Page not found</h1><div class="mt-6 flex justify-center">${loopCta('Back home', '#/')}</div></div>`;
 
     const appEl = $('app');
@@ -2114,11 +2520,15 @@ const App = (() => {
       ui.draftCat = n;
       playTone('click');
       const grid = $('cat-grid');
-      if (grid) grid.innerHTML = CATEGORIES.map(catBtn).join('');
+      if (grid) grid.innerHTML = CATEGORIES.map((k, i) => catBtn(k, i)).join('');
       const err = $('e-cat');
       if (err) err.classList.add('hidden');
       const d = $('f-dept');
       if (d && DEPT_MAP[n]) d.value = DEPT_MAP[n];
+      const catLbl = $('report-cat-label');
+      if (catLbl) catLbl.textContent = n;
+      const deptLbl = $('report-dept-label');
+      if (deptLbl && DEPT_MAP[n]) deptLbl.textContent = DEPT_MAP[n];
       lucide.createIcons();
     },
     pickPrio(p) {
@@ -2126,6 +2536,10 @@ const App = (() => {
       playTone('click');
       const grid = $('prio-grid');
       if (grid) grid.innerHTML = PRIORITIES.map(prioBtn).join('');
+      const hrsEl = $('report-sla-hrs');
+      if (hrsEl) hrsEl.textContent = (SLA_HOURS[p] || 24) + 'h';
+      const prioLbl = $('report-prio-label');
+      if (prioLbl) prioLbl.textContent = p;
     },
     handleImageUpload(e) {
       const file = e.target.files && e.target.files[0];
@@ -2176,8 +2590,8 @@ const App = (() => {
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <a href="#/ticket/${d.id}" class="btn-ghost !py-2 !px-3 text-xs">View ticket</a>
-              <button type="button" data-action="upvote" data-id="${d.id}" class="btn-primary !py-2 !px-4 text-xs">+1 Upvote instead</button>
+              <a href="#/ticket/${d.id}" class="px-3.5 py-2 rounded-full bg-white text-[#0a0a0a] border border-black/15 text-xs font-semibold no-underline hover:bg-[#efefed] transition-colors">View ticket</a>
+              <button type="button" data-action="upvote" data-id="${d.id}" class="px-4 py-2 rounded-full bg-[#0a0a0a] text-white hover:bg-white hover:text-[#0a0a0a] border border-[#0a0a0a] text-xs font-semibold cursor-pointer transition-colors">+1 Upvote instead</button>
             </div>
           </div>`;
         alertBox.classList.remove('hidden');
@@ -2209,8 +2623,8 @@ const App = (() => {
         if (timelineEl) {
           const lastEvent = t.timeline[t.timeline.length - 1];
           const li = document.createElement('li');
-          li.className = 'pl-5 relative';
-          li.innerHTML = `<span class="absolute left-0 top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${lastEvent.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(lastEvent.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(lastEvent.note || '')}</p>`;
+          li.className = 'relative';
+          li.innerHTML = `<span class="absolute -left-[24.5px] top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${lastEvent.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(lastEvent.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(lastEvent.note || '')}</p>`;
           timelineEl.prepend(li);
         }
         return;
@@ -2244,12 +2658,12 @@ const App = (() => {
         if (emptyNotice) emptyNotice.remove();
 
         const msgDiv = document.createElement('div');
-        msgDiv.className = `rounded-2xl p-4 border ${role === 'staff' ? 'bg-[#c5f135]/35 border-black/15 ml-4' : 'bg-[var(--ud-canvas)] border-[var(--ud-line-soft)] mr-4'}`;
+        msgDiv.className = `rounded-2xl p-4 border ${role === 'staff' ? 'ud-comment-staff ml-4' : 'bg-[var(--ud-canvas)] border-[var(--ud-line-soft)] mr-4'}`;
         msgDiv.innerHTML = `
           <div class="flex items-center justify-between gap-2 mb-1.5">
             <div class="flex items-center gap-2">
               <span class="font-semibold text-xs">${esc(newComment.author)}</span>
-              <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${role === 'staff' ? 'bg-[#0a0a0a] text-white' : 'bg-white border border-black/10 text-[#0a0a0a]'}">${role === 'staff' ? 'Staff' : 'Student'}</span>
+              <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${role === 'staff' ? 'ud-on' : 'bg-[var(--ud-surface)] border border-[var(--ud-line)] text-[var(--ud-ink)]'}">${role === 'staff' ? 'Staff' : 'Student'}</span>
             </div>
             <span class="text-[11px] text-[var(--ud-muted)] font-mono">just now</span>
           </div>
@@ -2369,9 +2783,9 @@ const App = (() => {
             <span class="ud-pin bl"></span>
             <span class="ud-pin br"></span>
 
-            <p class="ud-handwritten text-2xl text-[#4a4a48]">request logged</p>
+            <p class="ud-handwritten text-2xl text-[var(--ud-muted)]">request logged</p>
             <h1 class="ud-pinned-cta-title mt-1">Ticket ${t.id} created</h1>
-            <p class="text-sm text-[#4a4a48] mt-3 max-w-sm mx-auto leading-relaxed">Routed directly to <strong>${esc(t.department)}</strong> with live SLA tracking.</p>
+            <p class="text-sm text-[var(--ud-muted)] mt-3 max-w-sm mx-auto leading-relaxed">Routed directly to <strong class="text-[var(--ud-ink)]">${esc(t.department)}</strong> with live SLA tracking.</p>
 
             <div class="mt-7 flex flex-wrap gap-3 justify-center">
               ${loopCta('Open ticket', '#/ticket/' + t.id)}
@@ -2454,21 +2868,21 @@ const App = (() => {
       if (statusChipEl && stepperEl) {
         statusChipEl.innerHTML = statusChip(status);
         const idx = STATUSES.indexOf(status);
-        stepperEl.innerHTML = `<div class="flex items-start">${[0, 1, 2].map(i => `<div class="flex-1 flex flex-col items-center text-center gap-2 relative">${i > 0 ? `<div class="absolute top-4 right-1/2 w-full h-0.5 ${i <= idx ? 'bg-[#0a0a0a]' : 'bg-[var(--ud-line)]'}"></div>` : ''}<div class="relative z-10 w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${i <= idx ? 'bg-[#c5f135] text-[#0a0a0a] border border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] text-[var(--ud-muted)] border border-[var(--ud-line)]'}"><i data-lucide="${i <= idx ? 'check' : 'circle'}" class="w-3.5 h-3.5"></i></div><span class="text-xs font-semibold">${STATUSES[i]}</span></div>`).join('')}</div>`;
+        stepperEl.innerHTML = renderTicketStepperInner(idx);
         const staffBox = $('staff-action-box');
         if (staffBox) {
           const btns = staffBox.querySelectorAll('[data-action="set-ticket-status"]');
           btns.forEach(b => {
             const isCur = b.dataset.status === status;
-            b.className = `rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer transition-all ${isCur ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)]'}`;
+            b.className = `rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer transition-all ${isCur ? 'bg-[#c5f135] text-[#0a0a0a] border-[#0a0a0a]' : 'bg-[var(--ud-canvas)] border-[var(--ud-line)] text-[var(--ud-ink)]'}`;
           });
         }
         const timelineEl = $('ticket-timeline');
         if (timelineEl) {
           const lastEvent = t.timeline[t.timeline.length - 1];
           const li = document.createElement('li');
-          li.className = 'pl-5 relative';
-          li.innerHTML = `<span class="absolute left-0 top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${lastEvent.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(lastEvent.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(lastEvent.note || '')}</p>`;
+          li.className = 'relative';
+          li.innerHTML = `<span class="absolute -left-[24.5px] top-1.5 w-2 h-2 bg-[var(--ud-ink)]"></span><div class="flex items-center gap-2 text-xs font-semibold">${lastEvent.status}<span class="text-[11px] text-[var(--ud-muted)] font-normal font-mono">${fmt(lastEvent.at)}</span></div><p class="text-xs text-[var(--ud-muted)] mt-0.5 leading-relaxed">${esc(lastEvent.note || '')}</p>`;
           timelineEl.prepend(li);
         }
         lucide.createIcons();

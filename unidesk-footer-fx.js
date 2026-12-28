@@ -206,12 +206,13 @@ window.UnideskFooterFX = (() => {
 
     for (let r = 0; r < rows; r++) {
       const yNorm = r / Math.max(1, rows - 1);
+      // Organic feathered top edge so small blue/white pixel boxes stay rich and never form a hard flat line
+      const topFeather = yNorm < 0.22 ? (1 - yNorm / 0.22) * 0.48 : 0;
       for (let c = 0; c < cols; c++) {
-        // Bottom fills first (yNorm=1 -> low threshold), top fills last (yNorm=0 -> high threshold)
         const n = hash2D(c, r);
         const cluster = hash2D(Math.floor(c / 2), Math.floor(r / 2));
-        const organic = n * 0.72 + cluster * 0.28;
-        noiseGrid[r * cols + c] = (1 - yNorm) * 0.68 + organic * 0.38;
+        const organic = n * 0.68 + cluster * 0.32;
+        noiseGrid[r * cols + c] = (1 - yNorm) * 0.86 + organic * 0.56 + topFeather * (0.4 + n * 0.9);
       }
     }
   }
@@ -283,6 +284,10 @@ window.UnideskFooterFX = (() => {
       currentProgress = targetProgress;
     }
 
+    if (footer) {
+      footer.classList.toggle('is-filled', currentProgress > 0.56);
+    }
+
     const t = (now - startTime) * 0.001;
 
     // Gentle continuous breathing aura if pointer hovers over the blue zone
@@ -293,7 +298,8 @@ window.UnideskFooterFX = (() => {
     ctx.clearRect(0, 0, width, height);
 
     // 1. Draw progressive scroll-dissolved powder-blue pixel field + decay cursor trail
-    const revealThreshold = currentProgress * 1.12;
+    // Keeps rich organic pixel boxes while scrolling, then smoothly fills 100% solid blue at bottom
+    const revealThreshold = 0.14 + currentProgress * 1.48 + Math.pow(currentProgress, 4) * 0.62;
     const total = cols * rows;
 
     for (let r = 0; r < rows; r++) {
@@ -321,7 +327,7 @@ window.UnideskFooterFX = (() => {
 
     // 2. Draw real-time rotating 3D cross-stitch campus sculptures (Left & Right on wide screens)
     if (width >= 1024 && total > 0) {
-      const modelCenterRow = Math.round(rows * 0.62);
+      const modelCenterRow = Math.round(rows * 0.56);
       const leftCol = Math.round(cols * 0.13);
       const rightCol = Math.round(cols * 0.87);
       draw3DModel(leftVoxels, leftCol, modelCenterRow, t * 0.55, revealThreshold);
@@ -405,6 +411,8 @@ window.UnideskFooterFX = (() => {
     init,
     setProgress(p) {
       targetProgress = Math.max(0, Math.min(1, p));
+      if (footer && targetProgress >= 0.98) footer.classList.add('is-filled');
+      if (footer && targetProgress <= 0.05) footer.classList.remove('is-filled');
       if (isVisible) startLoop();
     }
   };
