@@ -923,24 +923,6 @@ window.UnideskMotion = (() => {
           }
         }
       );
-
-      const secondCol = card.children[1];
-      if (secondCol) {
-        gsap.fromTo(
-          secondCol,
-          { y: 18 },
-          {
-            y: -14,
-            ease: 'none',
-            scrollTrigger: {
-              trigger: card,
-              start: 'top bottom',
-              end: 'bottom top',
-              scrub: 0.55
-            }
-          }
-        );
-      }
     });
 
     // 5. Universal Bidirectional Scroll Zoom-In / Zoom-Out Modules ([data-ud-zoom]) — Always 100% razor-sharp text
@@ -1150,4 +1132,68 @@ window.UnideskMotion = (() => {
       });
     }
   };
+})();
+
+// Interactive Cursor-Lit Rose Grid Spotlight (.ud-rose-grid) — tracks pointer + scroll
+(function initRoseGridSpotlight() {
+  let mx = -9999;
+  let my = -9999;
+  let active = false;
+  let rafPending = false;
+  const MARGIN = 180;
+
+  function paintGrids() {
+    rafPending = false;
+    const grids = document.querySelectorAll('.ud-rose-grid');
+    if (!grids.length) return;
+    for (let i = 0; i < grids.length; i++) {
+      const el = grids[i];
+      if (!active) {
+        el.style.setProperty('--grid-glow-opacity', '0');
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      const inBounds =
+        mx >= rect.left - MARGIN &&
+        mx <= rect.right + MARGIN &&
+        my >= rect.top - MARGIN &&
+        my <= rect.bottom + MARGIN;
+      if (inBounds) {
+        el.style.setProperty('--grid-mx', `${(mx - rect.left).toFixed(1)}px`);
+        el.style.setProperty('--grid-my', `${(my - rect.top).toFixed(1)}px`);
+        el.style.setProperty('--grid-glow-opacity', '1');
+      } else {
+        el.style.setProperty('--grid-glow-opacity', '0');
+      }
+    }
+  }
+
+  function schedulePaint() {
+    if (!rafPending) {
+      rafPending = true;
+      requestAnimationFrame(paintGrids);
+    }
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    mx = e.clientX;
+    my = e.clientY;
+    active = true;
+    schedulePaint();
+  }, { passive: true });
+
+  window.addEventListener('scroll', () => {
+    if (active) schedulePaint();
+  }, { passive: true });
+
+  document.addEventListener('pointerleave', () => {
+    active = false;
+    schedulePaint();
+  }, { passive: true });
+
+  window.addEventListener('blur', () => {
+    active = false;
+    schedulePaint();
+  });
 })();

@@ -753,6 +753,8 @@ body:not(.light-mode) .ud-loop-btn:hover .ud-loop-pill {
 
 /* ============ ROSE GRAPH-PAPER SECTION (SCREENSHOTS 2-4) ============ */
 .ud-rose-grid {
+  position: relative;
+  isolation: isolate;
   background-color: #f6f4f2;
   background-image:
     linear-gradient(rgba(226, 168, 158, 0.25) 1px, transparent 1px),
@@ -760,11 +762,43 @@ body:not(.light-mode) .ud-loop-btn:hover .ud-loop-pill {
   background-size: 46px 46px;
 }
 
+.ud-rose-grid::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgba(244, 114, 96, 0.72) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(244, 114, 96, 0.72) 1px, transparent 1px);
+  background-size: 46px 46px;
+  opacity: var(--grid-glow-opacity, 0);
+  transition: opacity 0.25s ease;
+  -webkit-mask-image: radial-gradient(
+    160px circle at var(--grid-mx, -999px) var(--grid-my, -999px),
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.65) 45%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: radial-gradient(
+    160px circle at var(--grid-mx, -999px) var(--grid-my, -999px),
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.65) 45%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
 body:not(.light-mode) .ud-rose-grid {
   background-color: #151614;
   background-image:
     linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+}
+
+body:not(.light-mode) .ud-rose-grid::before {
+  background-image:
+    linear-gradient(rgba(250, 135, 90, 0.55) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(250, 135, 90, 0.55) 1px, transparent 1px);
 }
 
 /* ============ FULL-SCREEN DARK CHARCOAL SECTION (OPENING -> PINNED -> CLOSING) ============ */

@@ -624,20 +624,26 @@ window.Unidesk3D = (() => {
     const CX = SIZE / 2;
     const CY = SIZE / 2;
     const R = 98;
+    const SEC_LEN = 85;
+    const GRAVITY = 520;
+    const OMEGA = (Math.PI * 2) / 60;
     const COLORS = ['#c5f135', '#fa875a', '#bce6fb', '#a4bba3', '#f0be78'];
-    const SHAPES = ['square', 'circle', 'tri', 'diamond'];
+    const SHAPES = ['square', 'circle', 'tri', 'diamond', 'leaf', 'arch'];
 
-    const bodies = Array.from({ length: 34 }, (_, i) => {
-      const ang = Math.random() * Math.PI * 2;
-      const rad = Math.random() * (R - 20);
+    // 52 shapes with snug collision radii (colR = 0.72 * r) so shapes touch cleanly
+    // and occupy ~33–36% of the clock face (strictly within 30–40%)
+    const bodies = Array.from({ length: 52 }, (_, i) => {
+      const ang = Math.random() * Math.PI; // start settled in lower half
+      const rad = 16 + Math.random() * (R - 26);
+      const r = 6.2 + (i % 4) * 0.9;
       return {
         x: CX + Math.cos(ang) * rad,
         y: CY + Math.sin(ang) * rad,
-        vx: (Math.random() - 0.5) * 1.2,
-        vy: (Math.random() - 0.5) * 1.2,
-        r: 6.5 + (i % 4) * 2,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 0.06,
+        vx: 0,
+        vy: 0,
+        r,
+        colR: r * 0.72,
+        rot: (i * 0.61803398875 * Math.PI * 2) % (Math.PI * 2),
         color: COLORS[i % COLORS.length],
         shape: SHAPES[i % SHAPES.length]
       };
@@ -645,15 +651,131 @@ window.Unidesk3D = (() => {
 
     const onClick = () => {
       bodies.forEach(b => {
-        b.vx += (Math.random() - 0.5) * 6;
-        b.vy -= 4 + Math.random() * 4.5;
+        b.vx += (Math.random() - 0.5) * 230;
+        b.vy -= 175 + Math.random() * 185;
       });
     };
     canvas.addEventListener('click', onClick);
 
+    const getSecAngle = (date) => {
+      const s = date.getSeconds() + date.getMilliseconds() / 1000;
+      return (s / 60) * Math.PI * 2 - Math.PI / 2;
+    };
+
+    let prevSecA = getSecAngle(new Date());
+    let lastTs = performance.now();
     let rafId = null;
+
+    function stepPhysics(subDt, handA) {
+      const damp = Math.pow(0.985, subDt * 60);
+      const hx = Math.cos(handA);
+      const hy = Math.sin(handA);
+      const sweepX = -hy;
+      const sweepY = hx;
+
+      for (let i = 0; i < bodies.length; i++) {
+        const b = bodies[i];
+        b.vy += GRAVITY * subDt;
+        b.vx *= damp;
+        b.vy *= damp;
+        b.x += b.vx * subDt;
+        b.y += b.vy * subDt;
+      }
+
+      // Resolve hand + body-body + outer rim constraints across 2 solver passes
+      for (let iter = 0; iter < 2; iter++) {
+        // 1. Rotating red second hand sweeps shapes
+        for (let i = 0; i < bodies.length; i++) {
+          const b = bodies[i];
+          const dx = b.x - CX;
+          const dy = b.y - CY;
+          const proj = Math.max(4, Math.min(SEC_LEN, dx * hx + dy * hy));
+          const px = CX + hx * proj;
+          const py = CY + hy * proj;
+          const cx = b.x - px;
+          const cy = b.y - py;
+          const dist = Math.hypot(cx, cy);
+          const minDist = b.colR + 1.4;
+          if (dist < minDist) {
+            const nx = dist > 0.001 ? cx / dist : sweepX;
+            const ny = dist > 0.001 ? cy / dist : sweepY;
+            const pen = minDist - dist;
+            b.x += nx * pen;
+            b.y += ny * pen;
+
+            const handVx = sweepX * OMEGA * proj;
+            const handVy = sweepY * OMEGA * proj;
+            const relVn = (b.vx - handVx) * nx + (b.vy - handVy) * ny;
+            if (relVn < 0) {
+              b.vx -= 1.15 * relVn * nx;
+              b.vy -= 1.15 * relVn * ny;
+              const tx = -ny;
+              const ty = nx;
+              const relVt = (b.vx - handVx) * tx + (b.vy - handVy) * ty;
+              b.vx -= 0.1 * relVt * tx;
+              b.vy -= 0.1 * relVt * ty;
+            }
+          }
+        }
+
+        // 2. Body-body collisions (snug contact, no artificial gap)
+        for (let i = 0; i < bodies.length; i++) {
+          const a = bodies[i];
+          for (let j = i + 1; j < bodies.length; j++) {
+            const b = bodies[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const d = Math.hypot(dx, dy);
+            const minD = a.colR + b.colR;
+            if (d < minD && d > 0.001) {
+              const nx = dx / d;
+              const ny = dy / d;
+              const ov = (minD - d) * 0.5;
+              a.x -= nx * ov;
+              a.y -= ny * ov;
+              b.x += nx * ov;
+              b.y += ny * ov;
+
+              const rvn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+              if (rvn < 0) {
+                const imp = -1.16 * rvn * 0.5;
+                a.vx -= imp * nx;
+                a.vy -= imp * ny;
+                b.vx += imp * nx;
+                b.vy += imp * ny;
+              }
+            }
+          }
+        }
+
+        // 3. Outer circular clock wall (flush contact against inner rim)
+        for (let i = 0; i < bodies.length; i++) {
+          const b = bodies[i];
+          const dx = b.x - CX;
+          const dy = b.y - CY;
+          const dist = Math.hypot(dx, dy);
+          const maxD = R - b.colR - 1.5;
+          if (dist > maxD && dist > 0) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            b.x = CX + nx * maxD;
+            b.y = CY + ny * maxD;
+            const dot = b.vx * nx + b.vy * ny;
+            if (dot > 0) {
+              b.vx -= 1.2 * dot * nx;
+              b.vy -= 1.2 * dot * ny;
+            }
+          }
+        }
+      }
+    }
+
     function draw() {
       rafId = requestAnimationFrame(draw);
+      const ts = performance.now();
+      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      lastTs = ts;
+
       const now = new Date();
       const sec = now.getSeconds() + now.getMilliseconds() / 1000;
       const min = now.getMinutes() + sec / 60;
@@ -663,48 +785,16 @@ window.Unidesk3D = (() => {
       const minA = (min / 60) * Math.PI * 2 - Math.PI / 2;
       const hrA = (hr / 12) * Math.PI * 2 - Math.PI / 2;
 
-      for (let i = 0; i < bodies.length; i++) {
-        const b = bodies[i];
-        b.vy += 0.15;
-        b.vx *= 0.99;
-        b.vy *= 0.99;
-        b.x += b.vx;
-        b.y += b.vy;
-        b.rot += b.vrot;
-        const dx = b.x - CX;
-        const dy = b.y - CY;
-        const dist = Math.hypot(dx, dy);
-        const maxD = R - b.r - 3;
-        if (dist > maxD && dist > 0) {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          b.x = CX + nx * maxD;
-          b.y = CY + ny * maxD;
-          const dot = b.vx * nx + b.vy * ny;
-          if (dot > 0) {
-            b.vx -= 1.4 * dot * nx;
-            b.vy -= 1.4 * dot * ny;
-          }
-        }
-      }
+      let dA = secA - prevSecA;
+      if (dA < -Math.PI) dA += Math.PI * 2;
+      if (dA > Math.PI) dA -= Math.PI * 2;
 
-      for (let i = 0; i < bodies.length; i++) {
-        for (let j = i + 1; j < bodies.length; j++) {
-          const a = bodies[i];
-          const b = bodies[j];
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const d = Math.hypot(dx, dy);
-          const minD = a.r + b.r;
-          if (d < minD && d > 0.01) {
-            const ov = (minD - d) * 0.5;
-            a.x -= (dx / d) * ov;
-            a.y -= (dy / d) * ov;
-            b.x += (dx / d) * ov;
-            b.y += (dy / d) * ov;
-          }
-        }
+      const SUBSTEPS = 4;
+      const subDt = dt / SUBSTEPS;
+      for (let s = 1; s <= SUBSTEPS; s++) {
+        stepPhysics(subDt, prevSecA + (dA * s) / SUBSTEPS);
       }
+      prevSecA = secA;
 
       ctx.clearRect(0, 0, SIZE, SIZE);
       ctx.save();
@@ -712,11 +802,9 @@ window.Unidesk3D = (() => {
       ctx.arc(CX, CY, R, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = '#0a0a0a';
-      ctx.stroke();
       ctx.clip();
 
+      // Draw geometric elements (static orientation, snug touching fit)
       bodies.forEach(b => {
         ctx.save();
         ctx.translate(b.x, b.y);
@@ -724,62 +812,103 @@ window.Unidesk3D = (() => {
         ctx.fillStyle = b.color;
         if (b.shape === 'circle') {
           ctx.beginPath();
-          ctx.arc(0, 0, b.r * 0.85, 0, Math.PI * 2);
+          ctx.arc(0, 0, b.r * 0.88, 0, Math.PI * 2);
           ctx.fill();
         } else if (b.shape === 'square') {
-          ctx.fillRect(-b.r * 0.7, -b.r * 0.7, b.r * 1.4, b.r * 1.4);
+          ctx.fillRect(-b.r * 0.78, -b.r * 0.78, b.r * 1.56, b.r * 1.56);
         } else if (b.shape === 'diamond') {
           ctx.rotate(Math.PI / 4);
-          ctx.fillRect(-b.r * 0.65, -b.r * 0.65, b.r * 1.3, b.r * 1.3);
+          ctx.fillRect(-b.r * 0.74, -b.r * 0.74, b.r * 1.48, b.r * 1.48);
+        } else if (b.shape === 'leaf') {
+          ctx.beginPath();
+          ctx.moveTo(-b.r * 0.98, 0);
+          ctx.quadraticCurveTo(0, -b.r * 0.95, b.r * 0.98, 0);
+          ctx.quadraticCurveTo(0, b.r * 0.95, -b.r * 0.98, 0);
+          ctx.fill();
+        } else if (b.shape === 'arch') {
+          ctx.beginPath();
+          ctx.arc(0, -b.r * 0.25, b.r * 0.92, 0, Math.PI);
+          ctx.closePath();
+          ctx.fill();
         } else {
           ctx.beginPath();
-          ctx.moveTo(0, -b.r);
-          ctx.lineTo(b.r, b.r * 0.85);
-          ctx.lineTo(-b.r, b.r * 0.85);
+          ctx.moveTo(0, -b.r * 1.02);
+          ctx.lineTo(b.r * 1.0, b.r * 0.85);
+          ctx.lineTo(-b.r * 1.0, b.r * 0.85);
           ctx.closePath();
           ctx.fill();
         }
         ctx.restore();
       });
 
+      // Subtle inner bezel shadow for dial depth
+      ctx.beginPath();
+      ctx.arc(CX, CY, R - 1, 0, Math.PI * 2);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(10, 10, 10, 0.06)';
+      ctx.stroke();
+
+      // 60 crisp minute & hour tick marks
       for (let i = 0; i < 60; i++) {
         const a = (i / 60) * Math.PI * 2;
         const maj = i % 5 === 0;
-        const r1 = maj ? R - 11 : R - 6;
+        const r1 = maj ? R - 11.5 : R - 6;
         ctx.beginPath();
         ctx.moveTo(CX + Math.cos(a) * r1, CY + Math.sin(a) * r1);
         ctx.lineTo(CX + Math.cos(a) * (R - 2), CY + Math.sin(a) * (R - 2));
-        ctx.strokeStyle = maj ? '#0a0a0a' : 'rgba(10,10,10,0.35)';
-        ctx.lineWidth = maj ? 1.6 : 1;
+        ctx.strokeStyle = maj ? '#0a0a0a' : 'rgba(10,10,10,0.38)';
+        ctx.lineWidth = maj ? 1.8 : 1;
         ctx.stroke();
       }
 
+      // Hour & minute hands with subtle lift shadow for contrast over shapes
+      ctx.save();
       ctx.lineCap = 'round';
+      ctx.shadowColor = 'rgba(10, 10, 10, 0.16)';
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1;
       ctx.strokeStyle = '#0a0a0a';
-      ctx.lineWidth = 3.5;
+
+      ctx.lineWidth = 3.8;
       ctx.beginPath();
       ctx.moveTo(CX, CY);
       ctx.lineTo(CX + Math.cos(hrA) * 46, CY + Math.sin(hrA) * 46);
       ctx.stroke();
 
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.7;
       ctx.beginPath();
       ctx.moveTo(CX, CY);
       ctx.lineTo(CX + Math.cos(minA) * 68, CY + Math.sin(minA) * 68);
       ctx.stroke();
+      ctx.restore();
 
-      ctx.strokeStyle = '#fa875a';
-      ctx.lineWidth = 1.8;
+      // Coral-red second hand with counterweight tail
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#fa683c';
+      ctx.lineWidth = 1.9;
       ctx.beginPath();
-      ctx.moveTo(CX, CY);
-      ctx.lineTo(CX + Math.cos(secA) * 78, CY + Math.sin(secA) * 78);
+      ctx.moveTo(CX - Math.cos(secA) * 13, CY - Math.sin(secA) * 13);
+      ctx.lineTo(CX + Math.cos(secA) * SEC_LEN, CY + Math.sin(secA) * SEC_LEN);
       ctx.stroke();
 
+      // Center cap: coral ring + crisp black pin
       ctx.beginPath();
-      ctx.arc(CX, CY, 4, 0, Math.PI * 2);
+      ctx.arc(CX, CY, 4.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#fa683c';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(CX, CY, 2.7, 0, Math.PI * 2);
       ctx.fillStyle = '#0a0a0a';
       ctx.fill();
       ctx.restore();
+
+      // Crisp outer dial ring
+      ctx.beginPath();
+      ctx.arc(CX, CY, R, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#0a0a0a';
+      ctx.stroke();
     }
     draw();
 
