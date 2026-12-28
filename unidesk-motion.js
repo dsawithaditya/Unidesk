@@ -204,21 +204,27 @@ window.UnideskMotion = (() => {
       if (!heroToOrbital || !heroAnchor || !orbitalAnchor || !mosaicStage || !travelHub) {
         return { startX: 0, startY: 0, dx: 0, dy: 420, size: 100, endScale: 1.45 };
       }
-      // Measure with layout offsets (not getBoundingClientRect) so the path is immune to the
-      // scroll-scrubbed scale/translate currently applied to the mosaic and rose sections.
+      // Hero anchor is inside mosaicStage (which scales on scroll), so walk layout offsets + borders
       const layoutCenter = (el) => {
         let x = 0;
         let y = 0;
         let node = el;
         while (node && node !== heroToOrbital) {
-          x += node.offsetLeft;
-          y += node.offsetTop;
+          x += node.offsetLeft + (node.offsetParent ? node.offsetParent.clientLeft : 0);
+          y += node.offsetTop + (node.offsetParent ? node.offsetParent.clientTop : 0);
           node = node.offsetParent;
         }
         return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2 };
       };
+      // Orbital anchor has no ancestor transform, so getBoundingClientRect() relative to heroToOrbital is exact
+      const htoRect = heroToOrbital.getBoundingClientRect();
+      const oRect = orbitalAnchor.getBoundingClientRect();
       const hC = layoutCenter(heroAnchor);
-      const oC = layoutCenter(orbitalAnchor);
+      const oC = {
+        x: (oRect.left + oRect.width / 2) - htoRect.left,
+        y: (oRect.top + oRect.height / 2) - htoRect.top
+      };
+
       const stageW = mosaicStage.clientWidth || 1100;
       const tileSize = Math.max(54, Math.min(106, Math.round(stageW / 11)));
 
@@ -299,8 +305,8 @@ window.UnideskMotion = (() => {
           trigger: '.ud-mosaic-band',
           start: 'center 56%',
           endTrigger: orbitalStage,
-          end: 'center 58%',
-          scrub: 0.45,
+          end: 'center 62%',
+          scrub: 0.22,
           invalidateOnRefresh: true,
           onRefreshInit: () => {
             gsap.set(travelHub, { x: 0, y: 0, scale: 1 });
@@ -341,7 +347,7 @@ window.UnideskMotion = (() => {
             trigger: roseStatement,
             start: 'top 92%',
             end: 'top 48%',
-            scrub: 0.5
+            scrub: 0.45
           }
         }
       );
@@ -351,9 +357,9 @@ window.UnideskMotion = (() => {
       const bloomTl = gsap.timeline({
         scrollTrigger: {
           trigger: orbitalStage,
-          start: 'center 57%',
+          start: 'center 60%',
           end: 'bottom 20%',
-          scrub: 0.55,
+          scrub: 0.35,
           onUpdate: layoutSatellites,
           onRefresh: layoutSatellites
         }
@@ -378,48 +384,9 @@ window.UnideskMotion = (() => {
     }
 
     // =========================================================================
-    // 2. ROSE SECTION ZOOM-OUT + BLUR INTO FULL-SCREEN DARK CHARCOAL SECTION
+    // 2. ROSE SECTION -> DARK CHARCOAL TRANSITION (Always 100% sharp, no blur/drift)
     // =========================================================================
     const charcoalSection = root.querySelector('.ud-charcoal-section');
-    const roseInner = root.querySelector('.ud-rose-inner');
-
-    if (roseInner && charcoalSection) {
-      gsap.fromTo(
-        roseInner,
-        { scale: 1, opacity: 1, filter: 'blur(0px)' },
-        {
-          scale: 0.9,
-          opacity: 0.3,
-          filter: 'blur(9px)',
-          ease: 'none',
-          scrollTrigger: {
-            trigger: charcoalSection,
-            start: 'top 95%',
-            end: 'top 25%',
-            scrub: 0.55
-          }
-        }
-      );
-
-      if (travelHub) {
-        gsap.fromTo(
-          travelHub,
-          { opacity: 1, filter: 'blur(0px)' },
-          {
-            opacity: 0.25,
-            filter: 'blur(8px)',
-            ease: 'none',
-            immediateRender: false,
-            scrollTrigger: {
-              trigger: charcoalSection,
-              start: 'top 95%',
-              end: 'top 30%',
-              scrub: 0.55
-            }
-          }
-        );
-      }
-    }
 
     // =========================================================================
     // 3. FULL-SCREEN DARK CHARCOAL SECTION:

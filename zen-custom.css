@@ -219,39 +219,51 @@ body.light-mode {
 }
 
 .ud-top-pill.is-over-dark {
-  background: rgba(26, 26, 25, 0.72) !important;
+  background: rgba(22, 22, 21, 0.78) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+.ud-top-pill.is-over-dark .ud-brandmark {
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+.ud-top-pill.is-over-dark .nav-link {
+  background: transparent !important;
+  color: rgba(255, 255, 255, 0.74) !important;
+}
+
+.ud-top-pill.is-over-dark .nav-link:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+
+.ud-top-pill.is-over-dark .nav-link.active {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+.ud-top-pill.is-over-dark .ud-auth-pill {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.ud-top-pill.is-over-dark .ud-auth-pill:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
   border-color: rgba(255, 255, 255, 0.36) !important;
-  color: #ffffff !important;
-}
-
-.ud-top-pill.is-over-dark .ud-brandmark,
-.ud-top-pill.is-over-dark .nav-link,
-.ud-top-pill.is-over-dark .nav-link.active {
-  background: rgba(255, 255, 255, 0.18) !important;
-}
-
-.ud-top-pill.is-over-dark .ud-auth-pill {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #ffffff;
 }
 
 .ud-top-pill.is-over-dark .ud-mini-toggle {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
   color: #ffffff !important;
 }
 
-.ud-top-pill.is-over-dark .nav-link.active {
-  background: rgba(255, 255, 255, 0.18) !important;
-}
-
-.ud-top-pill.is-over-dark .ud-auth-pill {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #ffffff;
-}
-
-.ud-top-pill.is-over-dark .ud-mini-toggle {
-  border-color: rgba(255, 255, 255, 0.28);
+.ud-top-pill.is-over-dark .ud-mini-toggle:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
 }
 
 .ud-top-pill.is-over-dark .ud-loop-oval,
